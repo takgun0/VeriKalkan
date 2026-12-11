@@ -8,6 +8,17 @@ public static class Strings
 {
     public const string AppName = "VeriKalkan";
     public const string UnexpectedError = "Beklenmeyen bir sorun oldu. Uygulamayı kapatıp tekrar açmayı dene.";
+    public const string FakeModeSuffix = " (deneme modu)";
+
+    // Hatalar ve kurtarma
+    public const string ErrorTitle = "Bir sorun oldu";
+    public const string ErrorManagedByPolicy = "Bu bilgisayarın ağ ayarları kurumun tarafından yönetiliyor. VeriKalkan burada değişiklik yapamıyor.";
+    public const string ErrorAccessDenied = "VeriKalkan'ın yönetici olarak çalışması gerekiyor. Uygulamayı kapatıp sağ tıklayarak \"Yönetici olarak çalıştır\" ile aç.";
+    public const string ErrorFirewallUnavailable = "Bilgisayarındaki başka bir güvenlik programı ağ korumasını yönetiyor. Bu durumda Tasarruf Modu açılamıyor.";
+    public const string ErrorUnknown = "Ayarlar değiştirilemedi. Uygulamayı kapatıp tekrar aç.";
+    public const string RecoveredTitle = "Düzeltildi";
+    public const string RecoveredOff = "VeriKalkan geçen sefer beklenmedik şekilde kapanmıştı. İnternet ayarların eski haline döndürüldü.";
+    public const string RecoveredOn = "Tasarruf Modu açıktı ama bazı ayarlar bozulmuştu. Düzeltildi.";
 
     // Menü
     public const string NavHome = "Ana Sayfa";
@@ -20,6 +31,8 @@ public static class Strings
     public const string SaverOnStatusFormat = "Sadece izin verdiğin {0} uygulama internete çıkabiliyor.";
     public const string SaverOnNoApps = "Hiçbir uygulama internete çıkamıyor. Uygulamalar sayfasından izin verebilirsin.";
     public const string SaverOffStatus = "Kapalı. Tüm uygulamalar internete çıkabiliyor.";
+    public const string SaverTurningOn = "Açılıyor…";
+    public const string SaverTurningOff = "Kapatılıyor…";
     public const string ConnectedNetwork = "Bağlı ağ";
     public const string NotConnected = "Bağlı değil";
     public const string HotspotBadge = "Hotspot";
@@ -44,6 +57,8 @@ public static class Strings
     public const string Blocked = "Engelli";
     public const string StoreApp = "Microsoft Store uygulaması";
     public const string DesktopApp = "Masaüstü uygulaması";
+    public const string CustomApp = "Senin eklediğin uygulama";
+    public const string AppsLoading = "Uygulamalar aranıyor…";
 
     // Ayarlar
     public const string SettingsTitle = "Ayarlar";

@@ -1,6 +1,7 @@
 using System.Windows;
 using VeriKalkan.App.Services;
 using VeriKalkan.App.Views.Pages;
+using VeriKalkan.Core.Firewall;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
 
@@ -8,10 +9,15 @@ namespace VeriKalkan.App.Views;
 
 public partial class MainWindow : FluentWindow
 {
-    public MainWindow(IServiceProvider services, IContentDialogService dialogs)
+    public MainWindow(IServiceProvider services, IContentDialogService dialogs, IFirewallService firewall)
     {
         InitializeComponent();
         WindowBackdropType = AppThemeService.Backdrop;
+        if (firewall.IsFake)
+        {
+            Title += Strings.FakeModeSuffix;
+            AppTitleBar.Title = Title;
+        }
 
         dialogs.SetDialogHost(DialogHost);
         RootNavigation.SetServiceProvider(services);

@@ -34,6 +34,7 @@
                         HorizontalAlignment="Center"
                         AutomationProperties.Name="{x:Static app:Strings.SaverMode}"
                         IsChecked="{Binding IsProtectionOn}"
+                        IsEnabled="{Binding CanToggle}"
                         Style="{StaticResource BigSwitch}" />
                     <TextBlock
                         MaxWidth="420"

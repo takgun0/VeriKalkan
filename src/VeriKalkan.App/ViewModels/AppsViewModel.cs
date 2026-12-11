@@ -1,48 +1,53 @@
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using VeriKalkan.App.Services;
+using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Protection;
 
 namespace VeriKalkan.App.ViewModels;
 
 public sealed partial class AppsViewModel : ObservableObject
 {
-    public AppsViewModel()
+    private readonly AllowListStore _allowList;
+    private readonly ProtectionManager _protection;
+    private readonly UserMessages _messages;
+    private Task? _loading;
+    private bool _refreshingFlags;
+    private CancellationTokenSource? _syncDelay;
+
+    public AppsViewModel(AllowListStore allowList, ProtectionManager protection, UserMessages messages)
     {
-        // Aşama 1: Görünümü denemek için örnek liste. Aşama 2'de gerçek uygulama listesiyle değişecek.
-        AddRange(
-        [
-            new("Google Chrome", Strings.DesktopApp, isAllowed: true),
-            new("Microsoft Edge", Strings.DesktopApp, isAllowed: true),
-            new("WhatsApp", Strings.StoreApp, isAllowed: true),
-            new("OneDrive", Strings.DesktopApp, isAllowed: false),
-            new("Steam", Strings.DesktopApp, isAllowed: false),
-            new("Spotify", Strings.StoreApp, isAllowed: false),
-        ]);
+        _allowList = allowList;
+        _protection = protection;
+        _messages = messages;
 
         AppsView = CollectionViewSource.GetDefaultView(Apps);
         AppsView.Filter = Matches;
-        AppsView.SortDescriptions.Add(new SortDescription(nameof(AppItemViewModel.Name), ListSortDirection.Ascending));
-        Apps.CollectionChanged += OnAppsChanged;
         ActiveApps.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasActiveApps));
+        _allowList.Changed += (_, _) => Application.Current.Dispatcher.BeginInvoke(RefreshFlags);
     }
 
     public ObservableCollection<AppItemViewModel> Apps { get; } = [];
 
     public ICollectionView AppsView { get; }
 
-    /// <summary>Şu an internete bağlı uygulamalar (Aşama 2'de dolacak).</summary>
+    /// <summary>Şu an internete bağlı uygulamalar (Aşama 3'te dolacak).</summary>
     public ObservableCollection<AppItemViewModel> ActiveApps { get; } = [];
 
     public bool HasActiveApps => ActiveApps.Count > 0;
 
-    public int AllowedCount => Apps.Count(a => a.IsAllowed);
+    public bool HasNoResults => !IsLoading && AppsView.IsEmpty;
 
-    public bool HasNoResults => AppsView.IsEmpty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoResults))]
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -53,8 +58,43 @@ public sealed partial class AppsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoResults));
     }
 
+    /// <summary>Liste ilk kez gösterilirken bir kez taranır.</summary>
+    public Task EnsureLoadedAsync() => _loading ??= LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            var allowed = _allowList.Allowed;
+            var custom = _allowList.Custom;
+            var items = await UserMessages.RunSta(() =>
+            {
+                var apps = AppCatalog.Scan().ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase);
+                // Kullanıcının eklediği ve izin verilmiş ama artık bulunamayan uygulamalar da görünsün.
+                foreach (var app in custom.Concat(allowed))
+                    apps.TryAdd(app.Id, app);
+                return apps.Values.Select(a => (App: a, Icon: IconLoader.Load(a))).ToList();
+            });
+
+            Apps.Clear();
+            foreach (var (app, icon) in items)
+                Add(app, icon);
+            AppsView.SortDescriptions.Clear();
+            AppsView.SortDescriptions.Add(new SortDescription(nameof(AppItemViewModel.Name), ListSortDirection.Ascending));
+        }
+        catch (Exception ex)
+        {
+            await _messages.ShowErrorAsync(ex);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
     [RelayCommand]
-    private void AddApp()
+    private async Task AddApp()
     {
         var dialog = new OpenFileDialog
         {
@@ -65,38 +105,70 @@ public sealed partial class AppsViewModel : ObservableObject
         if (dialog.ShowDialog() != true)
             return;
 
-        var name = Path.GetFileNameWithoutExtension(dialog.FileName);
-        var existing = Apps.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+        var app = AppCatalog.FromExe(dialog.FileName);
+        var existing = Apps.FirstOrDefault(a => string.Equals(a.App.Id, app.Id, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             existing.IsAllowed = true;
             return;
         }
 
-        Apps.Add(new AppItemViewModel(name, Strings.DesktopApp, isAllowed: true));
+        _allowList.AddCustom(app);
+        var icon = await UserMessages.RunSta(() => IconLoader.Load(app));
+        Add(app, icon).IsAllowed = true;
+        SearchText = string.Empty;
     }
 
-    private void AddRange(IEnumerable<AppItemViewModel> items)
+    private AppItemViewModel Add(AppInfo app, ImageSource? icon)
     {
-        foreach (var item in items)
-        {
-            item.PropertyChanged += OnItemChanged;
-            Apps.Add(item);
-        }
-    }
-
-    private void OnAppsChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        foreach (AppItemViewModel item in e.NewItems ?? Array.Empty<AppItemViewModel>())
-            item.PropertyChanged += OnItemChanged;
-        OnPropertyChanged(nameof(AllowedCount));
-        OnPropertyChanged(nameof(HasNoResults));
+        var item = new AppItemViewModel(app, icon, _allowList.IsAllowed(app.Id));
+        item.PropertyChanged += OnItemChanged;
+        Apps.Add(item);
+        return item;
     }
 
     private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AppItemViewModel.IsAllowed))
-            OnPropertyChanged(nameof(AllowedCount));
+        if (_refreshingFlags || e.PropertyName != nameof(AppItemViewModel.IsAllowed) || sender is not AppItemViewModel item)
+            return;
+
+        _allowList.SetAllowed(item.App, item.IsAllowed);
+        ScheduleSync();
+    }
+
+    /// <summary>Peş peşe yapılan değişiklikleri toplayıp güvenlik duvarına tek seferde uygular.</summary>
+    private async void ScheduleSync()
+    {
+        _syncDelay?.Cancel();
+        var cts = _syncDelay = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(600, cts.Token);
+            if (_protection.IsOn)
+                await _protection.SyncAsync();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            await _messages.ShowErrorAsync(ex);
+        }
+    }
+
+    /// <summary>İzin listesi başka yerden değişince (ör. sıfırlama) anahtarları günceller.</summary>
+    private void RefreshFlags()
+    {
+        _refreshingFlags = true;
+        try
+        {
+            foreach (var item in Apps)
+                item.IsAllowed = _allowList.IsAllowed(item.App.Id);
+        }
+        finally
+        {
+            _refreshingFlags = false;
+        }
     }
 
     private bool Matches(object obj) =>

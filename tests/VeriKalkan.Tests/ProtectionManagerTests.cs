@@ -1,0 +1,301 @@
+using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Firewall;
+using VeriKalkan.Core.Protection;
+using VeriKalkan.Core.Storage;
+
+namespace VeriKalkan.Tests;
+
+public class ProtectionManagerTests : IDisposable
+{
+    private readonly TempDirectory _dir = new();
+    private readonly FakeFirewallService _fw = new();
+    private readonly JsonStore _store;
+    private readonly AllowListStore _allowList;
+
+    private static readonly AppInfo Chrome = new()
+    {
+        Id = "exe:c:\\chrome\\chrome.exe",
+        Name = "Chrome",
+        Kind = AppKind.Desktop,
+        ExePath = @"C:\Chrome\chrome.exe",
+    };
+
+    private static readonly AppInfo WhatsApp = new()
+    {
+        Id = "pkg:whatsapp_123",
+        Name = "WhatsApp",
+        Kind = AppKind.Store,
+        PackageFamilyName = "WhatsApp_123",
+    };
+
+    public ProtectionManagerTests()
+    {
+        _store = new JsonStore(_dir.Path);
+        _allowList = new AllowListStore(_store);
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private ProtectionManager NewManager(IFirewallService? fw = null) =>
+        new(fw ?? _fw, _store, _allowList, NewBuilder());
+
+    private static RuleBuilder NewBuilder() => new(
+        new StubPackages(),
+        executablesFor: exe => [exe, Path.Combine(Path.GetDirectoryName(exe)!, "helper.exe")],
+        executablesIn: _ => [@"C:\Program Files\WindowsApps\WhatsApp_1.0\WhatsApp.exe"]);
+
+    private sealed class StubPackages : IPackageLocator
+    {
+        public PackageLocation? Find(string familyName) =>
+            new(familyName, @"C:\Program Files\WindowsApps\WhatsApp_1.0", "S-1-15-2-99");
+    }
+
+    private (List<FirewallRule> Rules, Dictionary<FirewallProfile, (bool, bool)> Profiles) Snapshot() => (
+        _fw.GetRules().ToList(),
+        FirewallConstants.Profiles.ToDictionary(p => p, p => (_fw.GetFirewallEnabled(p), _fw.GetOutboundBlocked(p))));
+
+    private static void AssertSame((List<FirewallRule> Rules, Dictionary<FirewallProfile, (bool, bool)> Profiles) a,
+                                   (List<FirewallRule> Rules, Dictionary<FirewallProfile, (bool, bool)> Profiles) b)
+    {
+        Assert.Equal(a.Profiles, b.Profiles);
+        Assert.Equal(
+            a.Rules.Select(r => RuleFingerprint.Of(r) + r.Enabled).Order(),
+            b.Rules.Select(r => RuleFingerprint.Of(r) + r.Enabled).Order());
+    }
+
+    [Fact]
+    public async Task Ac_kapa_sonrasi_her_sey_eski_haline_doner()
+    {
+        _fw.SetFirewallEnabled(FirewallProfile.Domain, false); // kullanıcı bir türü kapatmış olsun
+        var before = Snapshot();
+        _allowList.SetAllowed(Chrome, true);
+        var manager = NewManager();
+
+        await manager.EnableAsync();
+        await manager.DisableAsync();
+
+        AssertSame(before, Snapshot());
+        Assert.False(File.Exists(_store.PathOf("protection")));
+        Assert.False(manager.IsOn);
+    }
+
+    [Fact]
+    public async Task Acikken_giden_trafik_engellenir_ve_yabanci_izinler_kapanir()
+    {
+        _allowList.SetAllowed(Chrome, true);
+        var manager = NewManager();
+
+        await manager.EnableAsync();
+
+        Assert.True(manager.IsOn);
+        Assert.All(FirewallConstants.Profiles, p => Assert.True(_fw.GetOutboundBlocked(p)));
+        Assert.All(FirewallConstants.Profiles, p => Assert.True(_fw.GetFirewallEnabled(p)));
+
+        var rules = _fw.GetRules();
+        // Steam'in giden izin kuralı ve Store kuralı kapatıldı.
+        Assert.False(rules.Single(r => r.Name == "Steam" && r.Direction == RuleDirection.Outbound).Enabled);
+        Assert.False(rules.Single(r => r.Name == "Microsoft Store").Enabled);
+        // Gelen kurallara ve Temel Ağ İletişimi'ne dokunulmadı.
+        Assert.True(rules.Single(r => r.Name == "Steam" && r.Direction == RuleDirection.Inbound).Enabled);
+        Assert.True(rules.Single(r => r.Grouping == FirewallConstants.CoreNetworkingGroup).Enabled);
+        // İzinli uygulama, yardımcısı ve gizli sistem izinleri eklendi.
+        var ours = rules.Where(RuleBuilder.IsOurs).ToList();
+        Assert.Contains(ours, r => r.ApplicationName == @"C:\Chrome\chrome.exe");
+        Assert.Contains(ours, r => r.ApplicationName == @"C:\Chrome\helper.exe");
+        Assert.Contains(ours, r => r.RemotePorts == "53" && r.Protocol == FirewallConstants.ProtocolUdp);
+        Assert.Contains(ours, r => r.ServiceName == "NlaSvc");
+    }
+
+    [Fact]
+    public async Task Store_uygulamasi_paket_kimligi_ve_exe_yoluyla_izin_alir()
+    {
+        _allowList.SetAllowed(WhatsApp, true);
+        var manager = NewManager();
+
+        await manager.EnableAsync();
+
+        var ours = _fw.GetRules().Where(RuleBuilder.IsOurs).ToList();
+        Assert.Contains(ours, r => r.PackageSid == "S-1-15-2-99");
+        Assert.Contains(ours, r => r.ApplicationName?.EndsWith("WhatsApp.exe") == true);
+    }
+
+    [Fact]
+    public async Task Acikken_izin_listesi_degisince_kurallar_eslenir()
+    {
+        var manager = NewManager();
+        await manager.EnableAsync();
+
+        _allowList.SetAllowed(Chrome, true);
+        await manager.SyncAsync();
+        Assert.Contains(_fw.GetRules(), r => r.ApplicationName == @"C:\Chrome\chrome.exe");
+
+        _allowList.SetAllowed(Chrome, false);
+        await manager.SyncAsync();
+        Assert.DoesNotContain(_fw.GetRules(), r => r.ApplicationName == @"C:\Chrome\chrome.exe");
+    }
+
+    [Fact]
+    public async Task Acikken_yeni_eklenen_yabanci_izin_kurali_da_kapatilir_ve_sonra_geri_acilir()
+    {
+        var manager = NewManager();
+        await manager.EnableAsync();
+
+        _fw.AddRule(new FirewallRule { Name = "Yeni oyun", ApplicationName = @"C:\oyun.exe" });
+        await manager.SyncAsync();
+        Assert.False(_fw.GetRules().Single(r => r.Name == "Yeni oyun").Enabled);
+
+        await manager.DisableAsync();
+        Assert.True(_fw.GetRules().Single(r => r.Name == "Yeni oyun").Enabled);
+    }
+
+    [Fact]
+    public async Task Ayni_parmak_izli_kurallarin_sadece_acik_olanlari_geri_acilir()
+    {
+        var rule = new FirewallRule { Name = "İkiz", ApplicationName = @"C:\ikiz.exe" };
+        _fw.AddRule(rule);
+        _fw.AddRule(rule);
+        _fw.AddRule(rule with { Enabled = false });
+        var manager = NewManager();
+
+        await manager.EnableAsync();
+        Assert.Equal(0, _fw.GetRules().Count(r => r.Name == "İkiz" && r.Enabled));
+
+        await manager.DisableAsync();
+        Assert.Equal(2, _fw.GetRules().Count(r => r.Name == "İkiz" && r.Enabled));
+        Assert.Equal(1, _fw.GetRules().Count(r => r.Name == "İkiz" && !r.Enabled));
+    }
+
+    [Fact]
+    public async Task Acilirken_hata_olursa_her_sey_geri_alinir()
+    {
+        var before = Snapshot();
+        _allowList.SetAllowed(Chrome, true);
+        // Kuralların bir kısmı eklendikten sonra hata.
+        var failing = new FailingOnceFirewall(_fw, failAtWrite: 9);
+        var m = NewManager(failing);
+
+        await Assert.ThrowsAsync<ProtectionException>(m.EnableAsync);
+
+        Assert.False(m.IsOn);
+        AssertSame(before, Snapshot());
+    }
+
+    [Fact]
+    public async Task Grup_ilkesi_yonetiyorsa_hicbir_sey_degismez()
+    {
+        _fw.CanModifyLocalPolicy = false;
+        var before = Snapshot();
+        var manager = NewManager();
+
+        var ex = await Assert.ThrowsAsync<ProtectionException>(manager.EnableAsync);
+
+        Assert.Equal(ProtectionError.ManagedByPolicy, ex.Error);
+        AssertSame(before, Snapshot());
+    }
+
+    [Fact]
+    public async Task Acilirken_coktuyse_sonraki_acilista_geri_alinir()
+    {
+        var before = Snapshot();
+        _allowList.SetAllowed(Chrome, true);
+        var crashing = new FailingOnceFirewall(_fw, failAtWrite: 6, crash: true);
+
+        // "Çökme": işlem yarıda kesilir ve geri alma da yapılamaz.
+        await Assert.ThrowsAnyAsync<Exception>(NewManager(crashing).EnableAsync);
+        Assert.Contains(_fw.GetRules(), RuleBuilder.IsOurs);
+
+        // Uygulama yeniden açılır.
+        var result = await NewManager().RecoverAsync();
+
+        Assert.Equal(RecoveryResult.RestoredOff, result);
+        AssertSame(before, Snapshot());
+    }
+
+    [Fact]
+    public async Task Acikken_coktuyse_sonraki_acilista_eksikler_tamamlanir()
+    {
+        _allowList.SetAllowed(Chrome, true);
+        await NewManager().EnableAsync();
+
+        // Biri kuralımızı silmiş ve giden trafiği serbest bırakmış olsun.
+        var ourRule = _fw.GetRules().First(r => r.ApplicationName == @"C:\Chrome\chrome.exe");
+        _fw.RemoveRule(ourRule.Name);
+        _fw.SetOutboundBlocked(FirewallProfile.Public, false);
+
+        var manager = NewManager();
+        var result = await manager.RecoverAsync();
+
+        Assert.Equal(RecoveryResult.ResyncedOn, result);
+        Assert.True(manager.IsOn);
+        Assert.True(_fw.GetOutboundBlocked(FirewallProfile.Public));
+        Assert.Contains(_fw.GetRules(), r => r.ApplicationName == @"C:\Chrome\chrome.exe");
+    }
+
+    [Fact]
+    public async Task Durum_dosyasi_kayboldu_ama_kalinti_kural_varsa_temizlenir()
+    {
+        await NewManager().EnableAsync();
+        _store.Delete("protection");
+
+        var result = await NewManager().RecoverAsync();
+
+        Assert.Equal(RecoveryResult.RestoredOff, result);
+        Assert.DoesNotContain(_fw.GetRules(), RuleBuilder.IsOurs);
+        Assert.All(FirewallConstants.Profiles, p => Assert.False(_fw.GetOutboundBlocked(p)));
+    }
+
+    [Fact]
+    public async Task Her_seyi_sifirla_modu_kapatir_ve_izinleri_siler()
+    {
+        var before = Snapshot();
+        _allowList.SetAllowed(Chrome, true);
+        var manager = NewManager();
+        await manager.EnableAsync();
+
+        await manager.ResetAsync();
+
+        AssertSame(before, Snapshot());
+        Assert.Equal(0, _allowList.AllowedCount);
+    }
+
+    [Fact]
+    public async Task Kapaliyken_sifirlama_kullanicinin_ayarlarina_dokunmaz()
+    {
+        _fw.SetOutboundBlocked(FirewallProfile.Domain, true); // kullanıcının kendi tercihi
+        var before = Snapshot();
+
+        await NewManager().ResetAsync();
+
+        AssertSame(before, Snapshot());
+    }
+
+    /// <summary>Belirli bir yazma işleminde bir kez hata veren güvenlik duvarı.</summary>
+    private sealed class FailingOnceFirewall(FakeFirewallService inner, int failAtWrite, bool crash = false) : IFirewallService
+    {
+        private int _writes;
+        private bool _failed;
+
+        private void Write()
+        {
+            _writes++;
+            if (crash && _failed)
+                throw new InvalidOperationException("Uygulama çöktü.");
+            if (!_failed && _writes >= failAtWrite)
+            {
+                _failed = true;
+                throw new InvalidOperationException("Yapay hata.");
+            }
+        }
+
+        public bool IsFake => true;
+        public bool CanModifyLocalPolicy => inner.CanModifyLocalPolicy;
+        public bool GetFirewallEnabled(FirewallProfile p) => inner.GetFirewallEnabled(p);
+        public void SetFirewallEnabled(FirewallProfile p, bool e) { Write(); inner.SetFirewallEnabled(p, e); }
+        public bool GetOutboundBlocked(FirewallProfile p) => inner.GetOutboundBlocked(p);
+        public void SetOutboundBlocked(FirewallProfile p, bool b) { Write(); inner.SetOutboundBlocked(p, b); }
+        public IReadOnlyList<FirewallRule> GetRules() => inner.GetRules();
+        public void AddRule(FirewallRule r) { Write(); inner.AddRule(r); }
+        public void RemoveRule(string n) { Write(); inner.RemoveRule(n); }
+        public int SetRulesEnabled(IReadOnlyDictionary<string, int> c, bool e) { Write(); return inner.SetRulesEnabled(c, e); }
+    }
+}

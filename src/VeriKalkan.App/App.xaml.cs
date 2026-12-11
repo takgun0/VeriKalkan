@@ -5,6 +5,9 @@ using VeriKalkan.App.Services;
 using VeriKalkan.App.ViewModels;
 using VeriKalkan.App.Views;
 using VeriKalkan.App.Views.Pages;
+using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Firewall;
+using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
 using Wpf.Ui;
 
@@ -51,10 +54,62 @@ public partial class App : Application
         window.Show();
 
         _singleInstance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
+        _ = RecoverAndWatchAsync(services);
+    }
+
+    /// <summary>
+    /// Açılışta önceki oturumdan kalan yarım işleri düzeltir; mod açıkken de
+    /// birkaç dakikada bir her şeyin yerinde olduğunu kontrol eder (ör. yeni kurulan
+    /// bir programın eklediği izin kuralı engeli delmesin diye).
+    /// </summary>
+    private async Task RecoverAndWatchAsync(IServiceProvider services)
+    {
+        var protection = services.GetRequiredService<ProtectionManager>();
+        var messages = services.GetRequiredService<UserMessages>();
+        try
+        {
+            var result = await protection.RecoverAsync();
+            if (result == RecoveryResult.RestoredOff)
+                await messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOff);
+            else if (result == RecoveryResult.ResyncedOn)
+                await messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOn);
+        }
+        catch (Exception ex)
+        {
+            await messages.ShowErrorAsync(ex);
+        }
+
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        timer.Tick += async (_, _) =>
+        {
+            try
+            {
+                await protection.SyncAsync();
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex);
+            }
+        };
+        timer.Start();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Aşama 4'e kadar (tepsi ikonu gelene kadar) çıkışta Tasarruf Modu kapatılır.
+        // Arka plan iş parçacığında beklenir ki arayüz iş parçacığı kilitlenmesin.
+        if (_host?.Services.GetService<ProtectionManager>() is { IsOn: true } protection)
+        {
+            try
+            {
+                Task.Run(protection.DisableAsync).Wait(TimeSpan.FromSeconds(20));
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex);
+            }
+        }
+
         _host?.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         _host?.Dispose();
         _singleInstance?.Dispose();
@@ -67,12 +122,25 @@ public partial class App : Application
         var s = builder.Services;
 
         // Çekirdek
+#if FAKE_FIREWALL
+        // Deneme modu: sahte güvenlik duvarı ve ayrı veri klasörü. Gerçek sürümün
+        // durum dosyasıyla asla karışmaz.
+        s.AddSingleton(new JsonStore(JsonStore.DefaultDirectory + "-Deneme"));
+        s.AddSingleton<IFirewallService>(new FakeFirewallService());
+#else
         s.AddSingleton(new JsonStore(JsonStore.DefaultDirectory));
+        s.AddSingleton<IFirewallService, ComFirewallService>();
+#endif
         s.AddSingleton<SettingsStore>();
+        s.AddSingleton<AllowListStore>();
+        s.AddSingleton<IPackageLocator, PackageLocator>();
+        s.AddSingleton(sp => new RuleBuilder(sp.GetRequiredService<IPackageLocator>()));
+        s.AddSingleton<ProtectionManager>();
 
         // Arayüz servisleri
         s.AddSingleton<AppThemeService>();
         s.AddSingleton<IContentDialogService, ContentDialogService>();
+        s.AddSingleton<UserMessages>();
 
         // Pencere ve sayfalar
         s.AddSingleton<MainWindow>();

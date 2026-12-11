@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VeriKalkan.App.Services;
+using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
@@ -15,13 +16,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly AppThemeService _theme;
     private readonly IContentDialogService _dialogs;
+    private readonly ProtectionManager _protection;
+    private readonly UserMessages _messages;
     private bool _loading;
 
-    public SettingsViewModel(SettingsStore settings, AppThemeService theme, IContentDialogService dialogs)
+    public SettingsViewModel(
+        SettingsStore settings,
+        AppThemeService theme,
+        IContentDialogService dialogs,
+        ProtectionManager protection,
+        UserMessages messages)
     {
         _settings = settings;
         _theme = theme;
         _dialogs = dialogs;
+        _protection = protection;
+        _messages = messages;
         Load();
     }
 
@@ -103,7 +113,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (await _dialogs.ShowAsync(confirm, CancellationToken.None) != ContentDialogResult.Primary)
             return;
 
-        // Aşama 2'de Tasarruf Modu kapatma ve güvenlik duvarı temizliği de buraya eklenecek.
+        try
+        {
+            // Tasarruf Modu'nu kapatır, tüm VeriKalkan kurallarını siler, Windows ayarlarını geri yükler
+            // ve izin listesini temizler.
+            await _protection.ResetAsync();
+        }
+        catch (Exception ex)
+        {
+            await _messages.ShowErrorAsync(ex);
+            return;
+        }
+
+        IconLoader.ClearCache();
         _settings.Reset();
         Load();
         _theme.Apply(SelectedTheme);

@@ -106,7 +106,22 @@
 
             <!--  Tüm uygulamalar  -->
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.AllApps}" />
-            <ItemsControl ItemTemplate="{StaticResource AppRow}" ItemsSource="{Binding AppsView}" />
+            <StackPanel
+                Margin="2,8,0,8"
+                Orientation="Horizontal"
+                Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+                <ui:ProgressRing
+                    Width="20"
+                    Height="20"
+                    IsIndeterminate="True" />
+                <TextBlock
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource Caption}"
+                    Text="{x:Static app:Strings.AppsLoading}" />
+            </StackPanel>
+            <ItemsControl
+                VirtualizingPanel.IsVirtualizing="True" ItemTemplate="{StaticResource AppRow}" ItemsSource="{Binding AppsView}" />
             <TextBlock
                 Margin="2,8,0,0"
                 Style="{StaticResource Caption}"

@@ -20,7 +20,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="{x:Static app:Strings.AppName}">
+        <ui:TitleBar
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Title="{x:Static app:Strings.AppName}">
             <ui:TitleBar.Icon>
                 <ui:SymbolIcon Foreground="{StaticResource SaverOnBrush}" Symbol="ShieldCheckmark24" Filled="True" />
             </ui:TitleBar.Icon>

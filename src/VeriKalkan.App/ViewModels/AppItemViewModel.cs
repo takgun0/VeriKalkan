@@ -1,22 +1,26 @@
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using VeriKalkan.Core.Apps;
 
 namespace VeriKalkan.App.ViewModels;
 
 /// <summary>Uygulamalar listesindeki bir satır.</summary>
 public sealed partial class AppItemViewModel : ObservableObject
 {
-    public AppItemViewModel(string name, string detail, bool isAllowed, ImageSource? icon = null)
+    public AppItemViewModel(AppInfo app, ImageSource? icon, bool isAllowed)
     {
-        Name = name;
-        Detail = detail;
+        App = app;
         Icon = icon;
         IsAllowed = isAllowed;
     }
 
-    public string Name { get; }
+    public AppInfo App { get; }
 
-    public string Detail { get; }
+    public string Name => App.Name;
+
+    public string Detail => App.UserAdded
+        ? Strings.CustomApp
+        : App.Kind == AppKind.Store ? Strings.StoreApp : Strings.DesktopApp;
 
     public ImageSource? Icon { get; }
 
