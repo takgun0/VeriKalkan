@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>VeriKalkan.App</RootNamespace>
+    <AssemblyName>VeriKalkan</AssemblyName>
+    <AssemblyTitle>VeriKalkan</AssemblyTitle>
+  </PropertyGroup>
+
+  <!-- Debug: yönetici istemez, sahte güvenlik duvarı servisiyle çalışır.
+       Release: yönetici ister, gerçek güvenlik duvarını kullanır. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <ApplicationManifest>app.Debug.manifest</ApplicationManifest>
+    <DefineConstants>$(DefineConstants);FAKE_FIREWALL</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VeriKalkan.Core\VeriKalkan.Core.csproj" />
+  </ItemGroup>
+
+</Project>

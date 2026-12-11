@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VeriKalkan.App/VeriKalkan.App.csproj" />
+    <Project Path="src/VeriKalkan.Core/VeriKalkan.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VeriKalkan.Tests/VeriKalkan.Tests.csproj" />
+  </Folder>
+</Solution>

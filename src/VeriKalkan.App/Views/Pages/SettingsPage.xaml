@@ -1,0 +1,160 @@
+<Page
+    x:Class="VeriKalkan.App.Views.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:VeriKalkan.App"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:VeriKalkan.App.ViewModels"
+    x:Name="Root"
+    Title="{x:Static app:Strings.SettingsTitle}"
+    d:DataContext="{d:DesignInstance Type=vm:SettingsViewModel}"
+    FontFamily="{StaticResource AppFont}"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style
+            x:Key="SettingCard"
+            BasedOn="{StaticResource {x:Type ui:CardControl}}"
+            TargetType="ui:CardControl">
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Padding" Value="20,14" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="820" Margin="32,8,32,32">
+            <TextBlock Style="{StaticResource PageTitle}" Text="{x:Static app:Strings.SettingsTitle}" />
+
+            <!--  Hotspot  -->
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionHotspot}" />
+            <ui:CardControl Icon="{ui:SymbolIcon Phone24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.MyHotspots}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.MyHotspotsHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button
+                    Command="{Binding AddCurrentNetworkCommand}"
+                    Content="{x:Static app:Strings.AddCurrentNetwork}"
+                    Icon="{ui:SymbolIcon Add24}" />
+            </ui:CardControl>
+            <Border Margin="0,0,0,4" Padding="20,10" Style="{StaticResource RowCard}">
+                <StackPanel>
+                    <TextBlock
+                        Margin="0,4"
+                        Style="{StaticResource Caption}"
+                        Text="{x:Static app:Strings.NoHotspots}"
+                        Visibility="{Binding HasNoHotspots, Converter={StaticResource BoolToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding HotspotNetworks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon VerticalAlignment="Center" Symbol="Wifi124" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Margin="12,0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Text="{Binding}" />
+                                    <ui:Button
+                                        Grid.Column="2"
+                                        Appearance="Transparent"
+                                        Command="{Binding DataContext.RemoveNetworkCommand, ElementName=Root}"
+                                        CommandParameter="{Binding}"
+                                        Content="{x:Static app:Strings.Remove}"
+                                        Icon="{ui:SymbolIcon Delete24}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <ui:CardControl Icon="{ui:SymbolIcon DataUsage24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.MeteredConnection}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.MeteredConnectionHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch AutomationProperties.Name="{x:Static app:Strings.MeteredConnection}" IsChecked="{Binding IsMetered}" />
+            </ui:CardControl>
+
+            <!--  Veri  -->
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionData}" />
+            <ui:CardControl Icon="{ui:SymbolIcon Gauge24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.MonthlyQuota}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.MonthlyQuotaHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:NumberBox
+                        Width="130"
+                        AutomationProperties.Name="{x:Static app:Strings.MonthlyQuota}"
+                        MaxDecimalPlaces="1"
+                        Maximum="1000"
+                        Minimum="0"
+                        SmallChange="1"
+                        Value="{Binding MonthlyQuotaGb, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{x:Static app:Strings.Gigabyte}" />
+                </StackPanel>
+            </ui:CardControl>
+
+            <!--  Genel  -->
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionGeneral}" />
+            <ui:CardControl Icon="{ui:SymbolIcon Rocket24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.StartWithWindows}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.StartWithWindowsHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch AutomationProperties.Name="{x:Static app:Strings.StartWithWindows}" IsChecked="{Binding StartWithWindows}" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon Color24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.Theme}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.ThemeHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ComboBox
+                    MinWidth="150"
+                    AutomationProperties.Name="{x:Static app:Strings.Theme}"
+                    DisplayMemberPath="Label"
+                    ItemsSource="{Binding ThemeOptions}"
+                    SelectedValue="{Binding SelectedTheme}"
+                    SelectedValuePath="Value" />
+            </ui:CardControl>
+
+            <!--  Sıfırlama  -->
+            <ui:CardControl Margin="0,24,0,0" Icon="{ui:SymbolIcon ArrowReset24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.ResetAll}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.ResetAllHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button
+                    Appearance="Danger"
+                    Command="{Binding ResetAllCommand}"
+                    Content="{x:Static app:Strings.ResetAll}"
+                    Icon="{ui:SymbolIcon ArrowReset24}" />
+            </ui:CardControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
