@@ -9,6 +9,7 @@ public class LiveUsageTests
     private sealed class ScriptedSource : IUsageSource
     {
         public Dictionary<int, long> Next { get; set; } = [];
+        public List<int> NextBlocked { get; set; } = [];
         public bool IsFake => true;
         public void Start() { }
         public void Dispose() { }
@@ -17,6 +18,13 @@ public class LiveUsageTests
         {
             var result = Next;
             Next = [];
+            return result;
+        }
+
+        public IReadOnlyCollection<int> DrainBlockedAttempts()
+        {
+            var result = NextBlocked;
+            NextBlocked = [];
             return result;
         }
     }
@@ -32,8 +40,6 @@ public class LiveUsageTests
 
     private readonly ScriptedSource _source = new();
     private readonly StubResolver _resolver = new();
-    private bool _protectionOn;
-    private IReadOnlyCollection<int> _pending = [];
     private readonly LiveUsageMonitor _monitor;
     private DateTime _now = new(2026, 12, 11, 23, 59, 50);
 
@@ -43,12 +49,13 @@ public class LiveUsageTests
         _resolver.Map[101] = Steam(101); // steamwebhelper
         _resolver.Map[200] = new(200, "exe:chrome", "Chrome", ProcessCategory.App, null, true, true);
         _resolver.Map[300] = new(300, "svc:windows", "Windows hizmetleri", ProcessCategory.WindowsServices, null, false, false);
-        _monitor = new LiveUsageMonitor(_source, _resolver, () => _protectionOn, () => _pending);
+        _monitor = new LiveUsageMonitor(_source, _resolver);
     }
 
-    private IReadOnlyList<LiveAppUsage> Tick(Dictionary<int, long>? bytes = null)
+    private IReadOnlyList<LiveAppUsage> Tick(Dictionary<int, long>? bytes = null, List<int>? blocked = null)
     {
         _source.Next = bytes ?? [];
+        _source.NextBlocked = blocked ?? [];
         var result = _monitor.Tick(_now);
         _now = _now.AddSeconds(1);
         return result;
@@ -107,12 +114,9 @@ public class LiveUsageTests
     }
 
     [Fact]
-    public void Mod_acikken_baglanamayanlar_engellendi_olarak_gorunur()
+    public void Reddedilen_baglanti_engellendi_olarak_gorunur()
     {
-        _protectionOn = true;
-        _pending = [200, 300];
-
-        var list = Tick();
+        var list = Tick(blocked: [200, 300]);
 
         var chrome = Assert.Single(list); // Windows hizmetleri engellenemez, gösterilmez
         Assert.True(chrome.IsBlockedAttempt);
@@ -120,30 +124,32 @@ public class LiveUsageTests
     }
 
     [Fact]
-    public void Mod_kapaliyken_bekleyen_baglantilara_bakilmaz()
-    {
-        _pending = [200];
-        Assert.Empty(Tick());
-    }
-
-    [Fact]
     public void Trafigi_olan_uygulama_engellendi_sayilmaz_ve_engellenenler_altta_kalir()
     {
-        _protectionOn = true;
-        _pending = [200];
-        var list = Tick(new() { [100] = 10, [200] = 10 });
-
+        var list = Tick(new() { [100] = 10, [200] = 10 }, blocked: [200]);
         Assert.All(list, u => Assert.False(u.IsBlockedAttempt));
 
-        _pending = [];
         for (var i = 0; i < 12; i++)
             list = Tick(new() { [100] = 10 });
-        _pending = [200];
-        list = Tick(new() { [100] = 10 });
-        list = Tick(new() { [100] = 10 });
+        list = Tick(new() { [100] = 10 }, blocked: [200]);
 
         Assert.Equal("Steam", list[0].Name);
         Assert.True(list[1].IsBlockedAttempt);
+    }
+
+    [Fact]
+    public void Reddedilen_baglanti_adresi_sockaddr_icinden_okunur()
+    {
+        var v4 = new byte[16];
+        v4[0] = 2; // AF_INET
+        IPAddress.Parse("93.184.215.14").GetAddressBytes().CopyTo(v4, 4);
+        var v6 = new byte[28];
+        v6[0] = 23; // AF_INET6
+        IPAddress.Parse("2a00:1450:4017:80b::200e").GetAddressBytes().CopyTo(v6, 8);
+
+        Assert.Equal(IPAddress.Parse("93.184.215.14"), EtwUsageSource.FromSockAddr(v4));
+        Assert.Equal(IPAddress.Parse("2a00:1450:4017:80b::200e"), EtwUsageSource.FromSockAddr(v6));
+        Assert.Null(EtwUsageSource.FromSockAddr([1, 2, 3]));
     }
 
     [Theory]

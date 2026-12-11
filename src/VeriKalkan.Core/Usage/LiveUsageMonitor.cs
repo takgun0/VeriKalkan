@@ -18,13 +18,13 @@ public sealed record LiveAppUsage
     /// <summary>Bugün harcanan toplam.</summary>
     public long TodayBytes { get; init; }
 
-    /// <summary>Şu an internete çıkmaya çalışıyor ama trafiği yok (büyük ihtimalle engelleniyor).</summary>
+    /// <summary>İnternete çıkmaya çalışıyor ama güvenlik duvarı reddediyor (ve trafiği yok).</summary>
     public bool IsBlockedAttempt { get; init; }
 }
 
 /// <summary>
 /// Kullanım kaynağını saniyede bir okur, süreçleri uygulamalara göre toplar; anlık hızı ve
-/// bugünkü toplamı hesaplar. Tasarruf Modu açıkken bağlanmaya çalışıp engellenenleri de bulur.
+/// bugünkü toplamı hesaplar. Güvenlik duvarınca reddedilen bağlantı denemelerini de gösterir.
 /// </summary>
 public sealed class LiveUsageMonitor : IDisposable
 {
@@ -34,24 +34,15 @@ public sealed class LiveUsageMonitor : IDisposable
 
     private readonly IUsageSource _source;
     private readonly IProcessResolver _resolver;
-    private readonly Func<IReadOnlyCollection<int>> _pendingConnections;
-    private readonly Func<bool> _protectionOn;
     private readonly Dictionary<string, AppState> _apps = [];
     private readonly object _gate = new();
     private Timer? _timer;
     private DateOnly _day;
-    private int _ticks;
 
-    public LiveUsageMonitor(
-        IUsageSource source,
-        IProcessResolver resolver,
-        Func<bool> protectionOn,
-        Func<IReadOnlyCollection<int>>? pendingConnections = null)
+    public LiveUsageMonitor(IUsageSource source, IProcessResolver resolver)
     {
         _source = source;
         _resolver = resolver;
-        _protectionOn = protectionOn;
-        _pendingConnections = pendingConnections ?? Interop.TcpConnections.PendingInternetConnections;
     }
 
     /// <summary>Her ölçümden sonra (saniyede bir) tetiklenir. Arka plan iş parçacığından gelir.</summary>
@@ -89,7 +80,7 @@ public sealed class LiveUsageMonitor : IDisposable
     internal IReadOnlyList<LiveAppUsage> Tick(DateTime now)
     {
         var drained = _source.Drain();
-        var pending = (_ticks++ % 2 == 0 && _protectionOn()) ? _pendingConnections() : null;
+        var blocked = _source.DrainBlockedAttempts();
 
         lock (_gate)
         {
@@ -109,13 +100,10 @@ public sealed class LiveUsageMonitor : IDisposable
                 StateOf(identity).SecondBytes += bytes;
             }
 
-            if (pending is not null)
+            foreach (var pid in blocked)
             {
-                foreach (var pid in pending)
-                {
-                    if (_resolver.Resolve(pid) is { CanBlock: true } identity)
-                        StateOf(identity).LastAttempt = now;
-                }
+                if (_resolver.Resolve(pid) is { CanBlock: true } identity)
+                    StateOf(identity).LastAttempt = now;
             }
 
             var visible = new List<LiveAppUsage>();

@@ -53,6 +53,8 @@ public sealed class FakeUsageSource : IUsageSource
         return result;
     }
 
+    public IReadOnlyCollection<int> DrainBlockedAttempts() => [];
+
     public void Dispose()
     {
     }

@@ -10,4 +10,9 @@ public interface IUsageSource : IDisposable
 
     /// <summary>Son çağrıdan bu yana biriken byte'ları PID'e göre verir ve sayacı sıfırlar.</summary>
     IReadOnlyDictionary<int, long> Drain();
+
+    /// <summary>
+    /// Son çağrıdan bu yana internete bağlanmaya çalışıp güvenlik duvarınca reddedilen süreçler.
+    /// </summary>
+    IReadOnlyCollection<int> DrainBlockedAttempts();
 }

@@ -160,12 +160,9 @@ public partial class App : Application
 #if FAKE_FIREWALL
         s.AddSingleton<IUsageSource, FakeUsageSource>();
 #else
-        s.AddSingleton<IUsageSource, EtwUsageSource>();
+        s.AddSingleton<IUsageSource>(_ => new EtwUsageSource());
 #endif
-        s.AddSingleton(sp => new LiveUsageMonitor(
-            sp.GetRequiredService<IUsageSource>(),
-            sp.GetRequiredService<IProcessResolver>(),
-            () => sp.GetRequiredService<ProtectionManager>().IsOn));
+        s.AddSingleton<LiveUsageMonitor>();
 
         // Arayüz servisleri
         s.AddSingleton<AppThemeService>();
