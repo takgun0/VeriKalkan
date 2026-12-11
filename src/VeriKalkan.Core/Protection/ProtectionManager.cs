@@ -22,15 +22,22 @@ public sealed class ProtectionManager
     private readonly JsonStore _store;
     private readonly AllowListStore _allowList;
     private readonly RuleBuilder _rules;
+    private readonly IConnectionResetter? _connections;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ProtectionState _state;
 
-    public ProtectionManager(IFirewallService firewall, JsonStore store, AllowListStore allowList, RuleBuilder rules)
+    public ProtectionManager(
+        IFirewallService firewall,
+        JsonStore store,
+        AllowListStore allowList,
+        RuleBuilder rules,
+        IConnectionResetter? connections = null)
     {
         _fw = firewall;
         _store = store;
         _allowList = allowList;
         _rules = rules;
+        _connections = connections;
         _state = store.TryLoad<ProtectionState>(StateFile) ?? new ProtectionState();
     }
 
@@ -41,7 +48,11 @@ public sealed class ProtectionManager
 
     public bool IsFake => _fw.IsFake;
 
-    public Task EnableAsync() => RunAsync(EnableCore);
+    public Task EnableAsync() => RunAsync(() =>
+    {
+        EnableCore();
+        ResetConnections();
+    });
 
     public Task DisableAsync() => RunAsync(DisableCore);
 
@@ -55,6 +66,7 @@ public sealed class ProtectionManager
             SyncCore();
         else
             SyncOurRules(includeAllow: false);
+        ResetConnections();
     });
 
     public Task<RecoveryResult> RecoverAsync() => RunAsync(RecoverCore);
@@ -274,6 +286,24 @@ public sealed class ProtectionManager
         && r.Action == RuleAction.Allow
         && !RuleBuilder.IsOurs(r)
         && !string.Equals(r.Grouping, FirewallConstants.CoreNetworkingGroup, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// İzinsiz (mod açıkken) ya da her zaman engelli (mod kapalıyken) uygulamaların açık
+    /// bağlantılarını keser. Güvenlik duvarı yalnızca yeni bağlantıları engellediği için gerekir.
+    /// En iyi çaba: hata modu etkilemez.
+    /// </summary>
+    private void ResetConnections()
+    {
+        if (_connections is null || (!IsOn && _allowList.Blocked.Count == 0))
+            return;
+        try
+        {
+            _connections.Reset(new ConnectionPolicy(IsOn, _allowList.Allowed, _allowList.Blocked));
+        }
+        catch (Exception)
+        {
+        }
+    }
 
     private void Save()
     {

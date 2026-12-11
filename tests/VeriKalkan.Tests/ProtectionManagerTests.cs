@@ -36,8 +36,20 @@ public class ProtectionManagerTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
+    private readonly RecordingResetter _resetter = new();
+
     private ProtectionManager NewManager(IFirewallService? fw = null) =>
-        new(fw ?? _fw, _store, _allowList, NewBuilder());
+        new(fw ?? _fw, _store, _allowList, NewBuilder(), _resetter);
+
+    private sealed class RecordingResetter : IConnectionResetter
+    {
+        public List<ConnectionPolicy> Calls { get; } = [];
+        public int Reset(ConnectionPolicy policy)
+        {
+            Calls.Add(policy);
+            return 0;
+        }
+    }
 
     private static RuleBuilder NewBuilder() => new(
         new StubPackages(),
@@ -340,6 +352,60 @@ public class ProtectionManagerTests : IDisposable
         var rules = _fw.GetRules().Where(RuleBuilder.IsOurBlock).ToList();
         Assert.Equal(AppInfo.WindowsUpdate.ServiceNames!.Order(), rules.Select(r => r.ServiceName!).Order());
         Assert.All(rules, r => Assert.EndsWith("svchost.exe", r.ApplicationName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Mod_acilinca_izinsizlerin_acik_baglantilari_kesilir()
+    {
+        _allowList.SetAllowed(Chrome, true);
+        await NewManager().EnableAsync();
+
+        var call = Assert.Single(_resetter.Calls);
+        Assert.True(call.BlockAllExceptAllowed);
+        Assert.Equal([Chrome.Id], call.Allowed.Select(a => a.Id));
+    }
+
+    [Fact]
+    public async Task Mod_kapaliyken_yalnizca_kalici_engellilerin_baglantilari_kesilir()
+    {
+        var manager = NewManager();
+        await manager.SyncAsync();
+        Assert.Empty(_resetter.Calls); // engelli yok: hiçbir şey kesilmez
+
+        _allowList.SetBlocked(Chrome, true);
+        await manager.SyncAsync();
+
+        var call = Assert.Single(_resetter.Calls);
+        Assert.False(call.BlockAllExceptAllowed);
+        Assert.Equal([Chrome.Id], call.Blocked.Select(a => a.Id));
+    }
+
+    [Fact]
+    public void Baglanti_kesme_karari()
+    {
+        var builder = NewBuilder();
+        var allowed = AppSets.From(builder.Build([Chrome]));
+        var blocked = AppSets.From(builder.BuildBlocks([AppInfo.WindowsUpdate]));
+        var empty = AppSets.From([]);
+        var chrome = new ProcessFacts(@"C:\Chrome\chrome.exe", null, [], false);
+        var helper = new ProcessFacts(@"C:\Chrome\helper.exe", null, [], false);
+        var steam = new ProcessFacts(@"C:\Steam\steam.exe", null, [], false);
+        var update = new ProcessFacts(@"C:\Windows\System32\svchost.exe", null, ["wuauserv", "BITS"], true);
+        var shared = new ProcessFacts(@"C:\Windows\System32\svchost.exe", null, ["Dnscache", "wuauserv"], true);
+        var protectedProcess = new ProcessFacts(null, null, [], false);
+
+        // Mod açık: izinli olmayan her şey kesilir.
+        Assert.False(ConnectionResetter.ShouldReset(chrome, true, allowed, empty));
+        Assert.False(ConnectionResetter.ShouldReset(helper, true, allowed, empty));
+        Assert.True(ConnectionResetter.ShouldReset(steam, true, allowed, empty));
+        Assert.True(ConnectionResetter.ShouldReset(update, true, allowed, empty));
+        // Ortak svchost ve korumalı süreçlere hiç dokunulmaz.
+        Assert.False(ConnectionResetter.ShouldReset(shared, true, allowed, empty));
+        Assert.False(ConnectionResetter.ShouldReset(protectedProcess, true, allowed, empty));
+
+        // Mod kapalı: yalnızca her zaman engelliler.
+        Assert.False(ConnectionResetter.ShouldReset(steam, false, allowed, blocked));
+        Assert.True(ConnectionResetter.ShouldReset(update, false, allowed, blocked));
     }
 
     /// <summary>Belirli bir yazma işleminde bir kez hata veren güvenlik duvarı.</summary>

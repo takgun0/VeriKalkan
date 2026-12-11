@@ -152,7 +152,15 @@ public partial class App : Application
         s.AddSingleton<AllowListStore>();
         s.AddSingleton<IPackageLocator, PackageLocator>();
         s.AddSingleton(sp => new RuleBuilder(sp.GetRequiredService<IPackageLocator>()));
-        s.AddSingleton<ProtectionManager>();
+#if !FAKE_FIREWALL
+        s.AddSingleton<IConnectionResetter, ConnectionResetter>();
+#endif
+        s.AddSingleton(sp => new ProtectionManager(
+            sp.GetRequiredService<IFirewallService>(),
+            sp.GetRequiredService<JsonStore>(),
+            sp.GetRequiredService<AllowListStore>(),
+            sp.GetRequiredService<RuleBuilder>(),
+            sp.GetService<IConnectionResetter>()));
 
         // Anlık kullanım
         s.AddSingleton<AppDirectory>();
