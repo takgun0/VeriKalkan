@@ -24,7 +24,6 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" Margin="32,8,32,32">
             <TextBlock Style="{StaticResource PageTitle}" Text="{x:Static app:Strings.SettingsTitle}" />
 
@@ -156,5 +155,4 @@
                     Icon="{ui:SymbolIcon ArrowReset24}" />
             </ui:CardControl>
         </StackPanel>
-    </ScrollViewer>
 </Page>

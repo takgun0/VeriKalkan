@@ -62,7 +62,6 @@
         </DataTemplate>
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" Margin="32,8,32,32">
             <TextBlock Style="{StaticResource PageTitle}" Text="{x:Static app:Strings.AppsTitle}" />
             <TextBlock Style="{StaticResource PageSubtitle}" Text="{x:Static app:Strings.AppsSubtitle}" />
@@ -128,5 +127,4 @@
                 Text="{x:Static app:Strings.NoAppsFound}"
                 Visibility="{Binding HasNoResults, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
-    </ScrollViewer>
 </Page>

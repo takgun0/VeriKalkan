@@ -6,8 +6,13 @@ namespace VeriKalkan.App.Services;
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {
-    private const string MutexName = @"Local\VeriKalkan.TekKopya";
-    private const string EventName = @"Local\VeriKalkan.PencereyiGoster";
+#if FAKE_FIREWALL
+    private const string Suffix = ".Deneme";
+#else
+    private const string Suffix = "";
+#endif
+    private const string MutexName = @"Local\VeriKalkan.TekKopya" + Suffix;
+    private const string EventName = @"Local\VeriKalkan.PencereyiGoster" + Suffix;
 
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _showEvent;

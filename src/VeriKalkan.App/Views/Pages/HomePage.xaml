@@ -15,7 +15,6 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" Margin="32,8,32,32">
             <TextBlock Style="{StaticResource PageTitle}" Text="{x:Static app:Strings.HomeTitle}" />
 
@@ -132,5 +131,4 @@
                 </Border>
             </UniformGrid>
         </StackPanel>
-    </ScrollViewer>
 </Page>
