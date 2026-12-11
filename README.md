@@ -10,6 +10,7 @@ Bilgisayarın telefonunun hotspot'una bağlıyken arka plandaki programlar (Wind
 - **Arka plan uyarısı:** Hotspot'tayken penceresi açık olmayan bir uygulama 10 dakikada 50 MB'tan fazla harcarsa bildirim gelir: "Steam arka planda 120 MB harcadı". Bildirimde Kapat ve Engelle düğmeleri vardır.
 - **Her ağ için ayrı sayaç:** Kullanım sayfasında her Wi-Fi ağında bugün, bu hafta ve bu ay ne kadar harcandığı görünür. Bir ağa tıklayınca o ağda en çok harcayan uygulamalar açılır.
 - **Aylık kota:** Hotspot ağlarında bu ay harcananı sayar. %80'e gelince uyarır.
+- **Chrome ve Edge tasarrufu (isteğe bağlı):** Ayarlar'da açılırsa, Tasarruf Modu açıkken tarayıcılar sayfaları önceden yüklemez, videoları kendiliğinden oynatmaz ve kapanınca arka planda çalışmaz.
 - **Tepside çalışır:** Pencereyi kapatınca simge saatin yanında kalır. Simge mod açıkken yeşil, kapalıyken gridir. İstersen Windows ile birlikte başlar.
 - **Güvenli geri dönüş:** Mod kapanınca her şey eski haline döner. Uygulama çökse bile bir sonraki açılışta yarım kalan ayarları düzeltir.
 
@@ -74,11 +75,17 @@ scripts/Acil-Durum.ps1  Elle geri alma betiği
 - **Her zaman açık sistem izinleri:** Alan adı çözme (DNS), adres alma (DHCP) ve Ağ Konum Farkındalığı hizmeti. Bunlar olmadan Windows "İnternet yok" der.
 - **Kapanırken:** Eklenen kurallar silinir, kapatılan kurallar geri açılır, eski ayarlar geri yüklenir.
 - **Kuralların grubu:** VeriKalkan'ın eklediği her kural "VeriKalkan" grubundadır.
+- **Chrome ve Edge tasarrufu:** Ayar açıksa, mod açılınca Windows kayıt defterine tarayıcı politikaları yazılır (`HKLM\SOFTWARE\Policies\Google\Chrome` ve `...\Microsoft\Edge`): `NetworkPredictionOptions=2`, `AutoplayAllowed=0`, `BackgroundModeEnabled=0`. Önceki değerler `browser-policy.json` dosyasına kaydedilir; mod kapanınca hepsi eski haline döner, VeriKalkan'ın oluşturduğu boş anahtarlar silinir.
 - **Ölçümler:**
   - Anlık uygulama kullanımı Windows'un ağ olay kaydından (ETW) okunur ve yalnızca Wi-Fi bağdaştırıcısından internete giden trafik sayılır.
   - Ağ başına sayaç Windows'un kendi veri kullanım ölçümünden gelir.
 
 ## Bilmen gerekenler (sınırlar)
+
+- **Chrome ve Edge tasarrufu:**
+  - Ayar etkinken tarayıcı menüsünde "kuruluşunuz tarafından yönetiliyor" yazısı görünür. Bu, tarayıcının politika okuduğunu gösterir; mod kapanınca kalkar.
+  - Bazı değişiklikler (özellikle arka planda çalışma) tarayıcıyı kapatıp açınca geçerli olur.
+  - Veriyi en çok video harcar, ama YouTube gibi sitelerin video kalitesi bu yolla düşürülemez.
 
 - **Ölçüm farkı:** VeriKalkan'ın ve Windows'un ölçtüğü veri, operatörünün saydığından **%3–5 farklı** olabilir. Operatörler paket başlıklarını, yeniden gönderimleri ve yuvarlamayı farklı sayar. Kota için kesin rakam operatörün uygulamasındakidir.
 - **Açık bağlantıların kesilmesi:** Mod açılınca izinsiz uygulamaların açık bağlantıları kesilir. Ancak Windows bunu yalnızca **IPv4 TCP** bağlantıları için sağlar. IPv6 ve UDP tabanlı (QUIC, bazı oyun ve görüntülü görüşme) bağlantılar, uygulama yeniden bağlanmaya çalışana kadar kısa bir süre devam edebilir. Yeni bağlantıların hepsi engellenir.
@@ -99,6 +106,7 @@ Her şey `%AppData%\VeriKalkan` klasöründe:
 | `protection.json` | Tasarruf Modu'nun durumu ve geri dönmek için gerekenler |
 | `usage.json` | Her ağın günlük kullanımı |
 | `app-usage.json` | Uygulamaların ağ ve gün bazında kullanımı |
+| `browser-policy.json` | Chrome/Edge tasarrufu açıkken: tarayıcı ayarlarının önceki değerleri |
 | `icons\` | Uygulama simgeleri önbelleği |
 | `hata.log` | Beklenmeyen hatalar |
 
@@ -116,7 +124,8 @@ Uygulama açılmıyorsa internet ayarlarını elle geri alabilirsin:
 2. Proje klasöründeki `scripts\Acil-Durum.ps1` betiğini kullan. Betik:
    - VeriKalkan'ın kapattığı Windows kurallarını yeniden açar,
    - giden trafik ayarını eski haline döndürür,
-   - VeriKalkan kurallarını siler.
+   - VeriKalkan kurallarını siler,
+   - Chrome ve Edge'e yazılan tasarruf ayarlarını geri alır.
 
 Önce ne yapacağını görmek için (hiçbir şeyi değiştirmez):
 
@@ -130,7 +139,7 @@ Uygulamak için:
 powershell -ExecutionPolicy Bypass -File .\scripts\Acil-Durum.ps1
 ```
 
-Betik elinde yoksa aşağıdaki üç komut interneti yeniden açar. Bu komutlar Tasarruf Modu'nun geçici olarak kapattığı Windows kurallarını geri açmaz; onlar için betiği kullan.
+Betik elinde yoksa aşağıdaki komutlar interneti yeniden açar. Bu komutlar Tasarruf Modu'nun geçici olarak kapattığı Windows kurallarını geri açmaz; onlar için betiği kullan.
 
 VeriKalkan grubundaki bütün kuralları siler:
 
@@ -148,4 +157,10 @@ Uygulama bir sonraki açılışında eski durumu "açık" sanmasın diye durum d
 
 ```powershell
 Rename-Item "$env:APPDATA\VeriKalkan\protection.json" protection.json.yedek
+```
+
+Chrome ve Edge tasarrufu açıksa, tarayıcılara yazılan ayarları siler (önceki değerleri geri getirmez; bunun için betiği kullan):
+
+```powershell
+foreach ($k in 'HKLM:\SOFTWARE\Policies\Google\Chrome','HKLM:\SOFTWARE\Policies\Microsoft\Edge') { Remove-ItemProperty $k -Name NetworkPredictionOptions,AutoplayAllowed,BackgroundModeEnabled -ErrorAction SilentlyContinue }
 ```

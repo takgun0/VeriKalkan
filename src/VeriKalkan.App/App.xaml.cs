@@ -6,6 +6,7 @@ using VeriKalkan.App.ViewModels;
 using VeriKalkan.App.Views;
 using VeriKalkan.App.Views.Pages;
 using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Browsers;
 using VeriKalkan.Core.Firewall;
 using VeriKalkan.Core.History;
 using VeriKalkan.Core.Network;
@@ -157,6 +158,41 @@ public partial class App : Application
         }
 
         StartSyncTimer(protection);
+        WatchBrowserSaver(services);
+    }
+
+    /// <summary>
+    /// Chrome/Edge tasarrufu: mod açık ve ayar açıksa politikalar yazılır, değilse geri alınır.
+    /// Açılışta da çalışır; önceki oturum çöktüyse kalan politikaları temizler.
+    /// </summary>
+    private static void WatchBrowserSaver(IServiceProvider services)
+    {
+        var saver = services.GetRequiredService<BrowserSaver>();
+        var protection = services.GetRequiredService<ProtectionManager>();
+        var settings = services.GetRequiredService<SettingsStore>();
+        var gate = new SemaphoreSlim(1, 1);
+
+        async void Reconcile()
+        {
+            await gate.WaitAsync();
+            try
+            {
+                var shouldApply = protection.IsOn && settings.Current.BrowserSaver;
+                await Task.Run(() => saver.Reconcile(shouldApply));
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        protection.Changed += (_, _) => Reconcile();
+        settings.Changed += (_, _) => Reconcile();
+        Reconcile();
     }
 
     private static void StartSyncTimer(ProtectionManager protection)
@@ -275,6 +311,13 @@ public partial class App : Application
             sp.GetRequiredService<LiveUsageMonitor>(),
             sp.GetRequiredService<INetworkMonitor>()));
         s.AddSingleton<QuotaWatcher>();
+#if FAKE_FIREWALL
+        s.AddSingleton<IPolicyRegistry, FakePolicyRegistry>();
+#else
+        s.AddSingleton<IPolicyRegistry, WindowsPolicyRegistry>();
+#endif
+        s.AddSingleton<BrowserSaver>();
+
 #if FAKE_FIREWALL
         s.AddSingleton<IMeteredSetting, FakeMeteredSetting>();
         s.AddSingleton<IStartupTask, FakeStartupTask>();

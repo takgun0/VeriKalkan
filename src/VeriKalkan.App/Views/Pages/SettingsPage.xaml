@@ -116,6 +116,16 @@
                 </StackPanel>
             </ui:CardControl>
 
+            <ui:CardControl Icon="{ui:SymbolIcon Globe24}" Style="{StaticResource SettingCard}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.BrowserSaver}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.BrowserSaverHint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch AutomationProperties.Name="{x:Static app:Strings.BrowserSaver}" IsChecked="{Binding BrowserSaver}" />
+            </ui:CardControl>
+
             <!--  Genel  -->
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionGeneral}" />
             <ui:CardControl Icon="{ui:SymbolIcon Rocket24}" Style="{StaticResource SettingCard}">

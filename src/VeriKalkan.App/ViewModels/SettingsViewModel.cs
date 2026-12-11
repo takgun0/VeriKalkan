@@ -70,6 +70,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
 
+    [ObservableProperty]
+    public partial bool BrowserSaver { get; set; }
+
+    // Uygulama ve geri alma App tarafında yapılır (ayar değişince); burada yalnızca kaydedilir.
+    partial void OnBrowserSaverChanged(bool value)
+    {
+        if (!_loading)
+            _settings.Update(s => s.BrowserSaver = value);
+    }
+
     /// <summary>Şu anki Wi-Fi ağı Windows'ta ölçülü mü.</summary>
     [ObservableProperty]
     public partial bool IsMetered { get; set; }
@@ -273,6 +283,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             SelectedTheme = s.Theme;
             MonthlyQuotaGb = s.MonthlyQuotaGb;
             StartWithWindows = StartupEnabled();
+            BrowserSaver = s.BrowserSaver;
             LoadHotspots();
             RefreshNetwork();
         }
