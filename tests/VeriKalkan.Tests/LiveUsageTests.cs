@@ -1,0 +1,195 @@
+using System.Net;
+using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Usage;
+
+namespace VeriKalkan.Tests;
+
+public class LiveUsageTests
+{
+    private sealed class ScriptedSource : IUsageSource
+    {
+        public Dictionary<int, long> Next { get; set; } = [];
+        public bool IsFake => true;
+        public void Start() { }
+        public void Dispose() { }
+
+        public IReadOnlyDictionary<int, long> Drain()
+        {
+            var result = Next;
+            Next = [];
+            return result;
+        }
+    }
+
+    private sealed class StubResolver : IProcessResolver
+    {
+        public Dictionary<int, ProcessIdentity> Map { get; } = [];
+        public ProcessIdentity? Resolve(int pid, bool fresh = false) => Map.GetValueOrDefault(pid);
+    }
+
+    private static ProcessIdentity Steam(int pid) =>
+        new(pid, "exe:steam", "Steam", ProcessCategory.App, null, CanClose: true, CanBlock: true);
+
+    private readonly ScriptedSource _source = new();
+    private readonly StubResolver _resolver = new();
+    private bool _protectionOn;
+    private IReadOnlyCollection<int> _pending = [];
+    private readonly LiveUsageMonitor _monitor;
+    private DateTime _now = new(2026, 12, 11, 23, 59, 50);
+
+    public LiveUsageTests()
+    {
+        _resolver.Map[100] = Steam(100);
+        _resolver.Map[101] = Steam(101); // steamwebhelper
+        _resolver.Map[200] = new(200, "exe:chrome", "Chrome", ProcessCategory.App, null, true, true);
+        _resolver.Map[300] = new(300, "svc:windows", "Windows hizmetleri", ProcessCategory.WindowsServices, null, false, false);
+        _monitor = new LiveUsageMonitor(_source, _resolver, () => _protectionOn, () => _pending);
+    }
+
+    private IReadOnlyList<LiveAppUsage> Tick(Dictionary<int, long>? bytes = null)
+    {
+        _source.Next = bytes ?? [];
+        var result = _monitor.Tick(_now);
+        _now = _now.AddSeconds(1);
+        return result;
+    }
+
+    [Fact]
+    public void Ayni_uygulamanin_surecleri_tek_satirda_toplanir()
+    {
+        var list = Tick(new() { [100] = 1000, [101] = 500, [200] = 100 });
+
+        Assert.Equal(2, list.Count);
+        Assert.Equal("Steam", list[0].Name);
+        Assert.Equal(1500, list[0].TodayBytes);
+        Assert.Equal("Chrome", list[1].Name);
+    }
+
+    [Fact]
+    public void Hiz_son_uc_saniyenin_ortalamasidir()
+    {
+        Tick(new() { [100] = 3000 });
+        Tick(new() { [100] = 3000 });
+        var list = Tick(new() { [100] = 0 });
+
+        Assert.Equal(2000, list.Single().BytesPerSecond);
+        Assert.Equal(6000, list.Single().TodayBytes);
+    }
+
+    [Fact]
+    public void En_cok_harcayan_en_ustte()
+    {
+        Tick(new() { [200] = 10_000 });
+        var list = Tick(new() { [100] = 2_000 });
+
+        Assert.Equal(["Chrome", "Steam"], list.Select(u => u.Name));
+    }
+
+    [Fact]
+    public void Bir_dakika_sessiz_kalan_listeden_cikar()
+    {
+        Tick(new() { [100] = 1000 });
+        for (var i = 0; i < 58; i++)
+            Assert.Single(Tick());
+        Tick();
+        Assert.Empty(Tick());
+    }
+
+    [Fact]
+    public void Gece_yarisi_bugunku_toplam_sifirlanir()
+    {
+        _now = new DateTime(2026, 12, 11, 23, 59, 58);
+        Tick(new() { [100] = 5000 });
+        Tick(new() { [100] = 5000 });
+        var list = Tick(new() { [100] = 700 }); // 00:00:00
+
+        Assert.Equal(700, list.Single().TodayBytes);
+    }
+
+    [Fact]
+    public void Mod_acikken_baglanamayanlar_engellendi_olarak_gorunur()
+    {
+        _protectionOn = true;
+        _pending = [200, 300];
+
+        var list = Tick();
+
+        var chrome = Assert.Single(list); // Windows hizmetleri engellenemez, gösterilmez
+        Assert.True(chrome.IsBlockedAttempt);
+        Assert.Equal("Chrome", chrome.Name);
+    }
+
+    [Fact]
+    public void Mod_kapaliyken_bekleyen_baglantilara_bakilmaz()
+    {
+        _pending = [200];
+        Assert.Empty(Tick());
+    }
+
+    [Fact]
+    public void Trafigi_olan_uygulama_engellendi_sayilmaz_ve_engellenenler_altta_kalir()
+    {
+        _protectionOn = true;
+        _pending = [200];
+        var list = Tick(new() { [100] = 10, [200] = 10 });
+
+        Assert.All(list, u => Assert.False(u.IsBlockedAttempt));
+
+        _pending = [];
+        for (var i = 0; i < 12; i++)
+            list = Tick(new() { [100] = 10 });
+        _pending = [200];
+        list = Tick(new() { [100] = 10 });
+        list = Tick(new() { [100] = 10 });
+
+        Assert.Equal("Steam", list[0].Name);
+        Assert.True(list[1].IsBlockedAttempt);
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("142.250.187.14", true)]
+    [InlineData("192.168.1.5", false)]
+    [InlineData("172.20.10.1", false)]   // iPhone hotspot ağ geçidi
+    [InlineData("10.0.0.1", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("169.254.3.3", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("239.255.255.250", false)]
+    [InlineData("2a00:1450:4017:80b::200e", true)]
+    [InlineData("fe80::1", false)]
+    [InlineData("fd00::1", false)]
+    [InlineData("::1", false)]
+    [InlineData("::ffff:192.168.1.1", false)]
+    public void Internet_adresi_ayrimi(string address, bool expected) =>
+        Assert.Equal(expected, AddressRules.IsInternet(IPAddress.Parse(address)));
+
+    [Fact]
+    public void Etw_adres_bicimleri_cozulur()
+    {
+        var expected = IPAddress.Parse("142.250.187.14");
+        var asUInt = BitConverter.ToUInt32(expected.GetAddressBytes());
+
+        Assert.Equal(expected, EtwUsageSource.ToAddress(asUInt));
+        Assert.Equal(expected, EtwUsageSource.ToAddress((int)asUInt));
+        Assert.Equal(expected, EtwUsageSource.ToAddress("142.250.187.14"));
+        Assert.Equal(expected, EtwUsageSource.ToAddress(expected.GetAddressBytes()));
+        Assert.Null(EtwUsageSource.ToAddress(null));
+    }
+
+    [Fact]
+    public void Yardimci_surec_kurulum_klasorunden_uygulamaya_baglanir()
+    {
+        using var dir = new TempDirectory();
+        var steamExe = Path.Combine(dir.Path, "Steam", "steam.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(steamExe)!);
+        File.WriteAllText(steamExe, "");
+        var directory = new AppDirectory();
+        directory.Update([new AppInfo { Id = AppInfo.DesktopId(steamExe), Name = "Steam", Kind = AppKind.Desktop, ExePath = steamExe }]);
+
+        var helper = Path.Combine(dir.Path, "Steam", "bin", "cef", "steamwebhelper.exe");
+
+        Assert.Equal("Steam", directory.FindByExe(helper)?.Name);
+        Assert.Null(directory.FindByExe(Path.Combine(dir.Path, "Baska", "x.exe")));
+    }
+}

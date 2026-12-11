@@ -60,6 +60,83 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <DataTemplate x:Key="LiveRow" DataType="{x:Type vm:LiveAppViewModel}">
+            <Border Style="{StaticResource RowCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid
+                        x:Name="IconArea"
+                        Width="32"
+                        Height="32"
+                        VerticalAlignment="Center">
+                        <Image Source="{Binding Icon}" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                        <Border
+                            x:Name="FallbackIcon"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                            CornerRadius="8">
+                            <ui:SymbolIcon FontSize="18" Symbol="AppGeneric24" />
+                        </Border>
+                    </Grid>
+
+                    <StackPanel
+                        x:Name="TextArea"
+                        Grid.Column="1"
+                        Margin="14,0,12,0"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            Style="{StaticResource BodyStrong}"
+                            Text="{Binding Name}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Style="{StaticResource Caption}"
+                            Text="{Binding Detail}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Visibility="{Binding CanBlock, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{x:Static app:Strings.Block}" />
+                        <ui:ToggleSwitch
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Name, StringFormat='{}{0} engelle'}"
+                            IsChecked="{Binding IsBlocked}" />
+                    </StackPanel>
+
+                    <ui:Button
+                        Grid.Column="3"
+                        MinWidth="80"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        Command="{Binding DataContext.CloseAppCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                        CommandParameter="{Binding}"
+                        Content="{x:Static app:Strings.Close}"
+                        Visibility="{Binding CanClose, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                    <Setter TargetName="FallbackIcon" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsBlockedAttempt}" Value="True">
+                    <Setter TargetName="IconArea" Property="Opacity" Value="0.45" />
+                    <Setter TargetName="TextArea" Property="Opacity" Value="0.55" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Page.Resources>
 
         <StackPanel MaxWidth="820" Margin="32,8,32,32">
@@ -88,7 +165,7 @@
 
             <!--  Şu an internet kullananlar  -->
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.ActiveNow}" />
-            <ItemsControl ItemTemplate="{StaticResource AppRow}" ItemsSource="{Binding ActiveApps}" />
+            <ItemsControl ItemTemplate="{StaticResource LiveRow}" ItemsSource="{Binding ActiveApps}" />
             <Border>
                 <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.ActiveNowEmpty}" />
                 <Border.Style>
@@ -119,8 +196,7 @@
                     Style="{StaticResource Caption}"
                     Text="{x:Static app:Strings.AppsLoading}" />
             </StackPanel>
-            <ItemsControl
-                VirtualizingPanel.IsVirtualizing="True" ItemTemplate="{StaticResource AppRow}" ItemsSource="{Binding AppsView}" />
+            <ItemsControl ItemTemplate="{StaticResource AppRow}" ItemsSource="{Binding AppsView}" />
             <TextBlock
                 Margin="2,8,0,0"
                 Style="{StaticResource Caption}"

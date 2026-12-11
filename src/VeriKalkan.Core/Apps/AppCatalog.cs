@@ -41,6 +41,7 @@ public static partial class AppCatalog
         AddAll(RunningApps());
         if (WebView2() is { } webView)
             apps.TryAdd(webView.Id, webView);
+        apps.TryAdd(AppInfo.WindowsUpdate.Id, AppInfo.WindowsUpdate);
 
         return apps.Values
             .GroupBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)

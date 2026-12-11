@@ -269,6 +269,79 @@ public class ProtectionManagerTests : IDisposable
         AssertSame(before, Snapshot());
     }
 
+    [Fact]
+    public async Task Mod_kapaliyken_engellenen_uygulama_icin_engel_kurali_eklenir_ve_kaldirilir()
+    {
+        var before = Snapshot();
+        var manager = NewManager();
+
+        _allowList.SetBlocked(Chrome, true);
+        await manager.SyncAsync();
+
+        var blocks = _fw.GetRules().Where(RuleBuilder.IsOurBlock).ToList();
+        Assert.Contains(blocks, r => r.ApplicationName == @"C:\Chrome\chrome.exe" && r.Action == RuleAction.Block);
+        Assert.Contains(blocks, r => r.ApplicationName == @"C:\Chrome\helper.exe");
+        Assert.All(FirewallConstants.Profiles, p => Assert.False(_fw.GetOutboundBlocked(p))); // mod kapalı kaldı
+        Assert.False(manager.IsOn);
+
+        _allowList.SetBlocked(Chrome, false);
+        await manager.SyncAsync();
+        AssertSame(before, Snapshot());
+    }
+
+    [Fact]
+    public async Task Engel_kurallari_tasarruf_modu_kapaninca_yerinde_kalir()
+    {
+        _allowList.SetBlocked(Chrome, true);
+        var manager = NewManager();
+        await manager.SyncAsync();
+
+        await manager.EnableAsync();
+        await manager.DisableAsync();
+
+        Assert.Contains(_fw.GetRules(), r => RuleBuilder.IsOurBlock(r) && r.ApplicationName == @"C:\Chrome\chrome.exe");
+        Assert.DoesNotContain(_fw.GetRules(), RuleBuilder.IsOurAllow);
+        Assert.Equal(RecoveryResult.Nothing, await NewManager().RecoverAsync());
+    }
+
+    [Fact]
+    public async Task Sifirlama_engel_kurallarini_da_siler()
+    {
+        var before = Snapshot();
+        _allowList.SetBlocked(Chrome, true);
+        var manager = NewManager();
+        await manager.SyncAsync();
+
+        await manager.ResetAsync();
+
+        AssertSame(before, Snapshot());
+        Assert.Empty(_allowList.Blocked);
+    }
+
+    [Fact]
+    public void Izin_vermek_engeli_engellemek_izni_kaldirir()
+    {
+        _allowList.SetAllowed(Chrome, true);
+        _allowList.SetBlocked(Chrome, true);
+        Assert.False(_allowList.IsAllowed(Chrome.Id));
+        Assert.True(_allowList.IsBlocked(Chrome.Id));
+
+        _allowList.SetAllowed(Chrome, true);
+        Assert.True(_allowList.IsAllowed(Chrome.Id));
+        Assert.False(_allowList.IsBlocked(Chrome.Id));
+    }
+
+    [Fact]
+    public async Task Windows_Update_hizmet_adlariyla_engellenir()
+    {
+        _allowList.SetBlocked(AppInfo.WindowsUpdate, true);
+        await NewManager().SyncAsync();
+
+        var rules = _fw.GetRules().Where(RuleBuilder.IsOurBlock).ToList();
+        Assert.Equal(AppInfo.WindowsUpdate.ServiceNames!.Order(), rules.Select(r => r.ServiceName!).Order());
+        Assert.All(rules, r => Assert.EndsWith("svchost.exe", r.ApplicationName, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Belirli bir yazma işleminde bir kez hata veren güvenlik duvarı.</summary>
     private sealed class FailingOnceFirewall(FakeFirewallService inner, int failAtWrite, bool crash = false) : IFirewallService
     {

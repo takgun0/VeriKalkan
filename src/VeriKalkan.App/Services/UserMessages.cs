@@ -14,6 +14,21 @@ public sealed class UserMessages(IContentDialogService dialogs)
             CancellationToken.None);
     }
 
+    /// <summary>Tehlikeli bir işlem için onay ister (kırmızı düğme).</summary>
+    public async Task<bool> ConfirmAsync(string title, string text, string confirmText)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = text,
+            PrimaryButtonText = confirmText,
+            PrimaryButtonAppearance = ControlAppearance.Danger,
+            CloseButtonText = Strings.Cancel,
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialogs.ShowAsync(dialog, CancellationToken.None) == ContentDialogResult.Primary;
+    }
+
     public Task ShowErrorAsync(Exception ex)
     {
         ErrorLog.Write(ex);

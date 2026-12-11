@@ -45,20 +45,26 @@ public sealed class ProtectionManager
 
     public Task DisableAsync() => RunAsync(DisableCore);
 
-    /// <summary>Mod açıksa kuralları izin listesiyle ve sistemle eşitler (yeni eklenen Windows kuralları dahil).</summary>
+    /// <summary>
+    /// Kuralları listelerle eşitler. Mod açıksa izinleri ve sistemi de denetler (yeni eklenen
+    /// Windows kuralları dahil); kapalıysa yalnızca "her zaman engelle" kurallarını eşitler.
+    /// </summary>
     public Task SyncAsync() => RunAsync(() =>
     {
         if (IsOn)
             SyncCore();
+        else
+            SyncOurRules(includeAllow: false);
     });
 
     public Task<RecoveryResult> RecoverAsync() => RunAsync(RecoverCore);
 
-    /// <summary>Modu kapatır, kalıntıları temizler ve izin listesini siler.</summary>
+    /// <summary>Modu kapatır, kalıntıları ve kalıcı engelleri temizler, listeleri siler.</summary>
     public Task ResetAsync() => RunAsync(() =>
     {
         DisableCore();
         _allowList.Reset();
+        SyncOurRules(includeAllow: false);
     });
 
     // ---- Çekirdek işlemler (yalnızca _gate altında çağrılır) ----
@@ -90,7 +96,7 @@ public sealed class ProtectionManager
 
         try
         {
-            SyncOurRules();
+            SyncOurRules(includeAllow: true);
             DisableForeignRules();
             foreach (var s in _state.Profiles)
             {
@@ -121,7 +127,7 @@ public sealed class ProtectionManager
 
     internal void DisableCore()
     {
-        var hadOurRules = _fw.GetRules().Any(RuleBuilder.IsOurs);
+        var hadOurRules = _fw.GetRules().Any(RuleBuilder.IsOurAllow);
         if (_state.Phase == ProtectionPhase.Off && !hadOurRules)
         {
             _store.Delete(StateFile);
@@ -161,7 +167,8 @@ public sealed class ProtectionManager
         }
 
         Try(() => _fw.SetRulesEnabled(_state.DisabledRules, true));
-        Try(RemoveOurRules);
+        // İzin kurallarını siler; "her zaman engelle" kuralları yerinde kalır.
+        Try(() => SyncOurRules(includeAllow: false));
 
         if (first is not null)
         {
@@ -178,8 +185,11 @@ public sealed class ProtectionManager
         switch (_state.Phase)
         {
             case ProtectionPhase.Off:
-                if (!_fw.GetRules().Any(RuleBuilder.IsOurs))
+                if (!_fw.GetRules().Any(RuleBuilder.IsOurAllow))
+                {
+                    SyncOurRules(includeAllow: false);
                     return RecoveryResult.Nothing;
+                }
                 DisableCore();
                 return RecoveryResult.RestoredOff;
 
@@ -196,7 +206,7 @@ public sealed class ProtectionManager
     /// <summary>Mod açıkken her şeyin yerinde olduğundan emin olur. Yapılan değişiklik sayısını döner.</summary>
     internal int SyncCore()
     {
-        var changes = SyncOurRules() + DisableForeignRules();
+        var changes = SyncOurRules(includeAllow: true) + DisableForeignRules();
         foreach (var p in FirewallConstants.Profiles)
         {
             if (!_fw.GetFirewallEnabled(p))
@@ -213,9 +223,11 @@ public sealed class ProtectionManager
         return changes;
     }
 
-    private int SyncOurRules()
+    private int SyncOurRules(bool includeAllow)
     {
-        var desired = _rules.Build(_allowList.Allowed);
+        var desired = _rules.BuildBlocks(_allowList.Blocked)
+            .Concat(includeAllow ? _rules.Build(_allowList.Allowed) : [])
+            .ToList();
         var desiredNames = desired.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         var current = _fw.GetRules().Where(RuleBuilder.IsOurs).ToList();
         var changes = 0;
@@ -254,12 +266,6 @@ public sealed class ProtectionManager
         Save();
 
         return _fw.SetRulesEnabled(toDisable, false);
-    }
-
-    private void RemoveOurRules()
-    {
-        foreach (var rule in _fw.GetRules().Where(RuleBuilder.IsOurs))
-            _fw.RemoveRule(rule.Name);
     }
 
     internal static bool IsForeignOutboundAllow(FirewallRule r) =>

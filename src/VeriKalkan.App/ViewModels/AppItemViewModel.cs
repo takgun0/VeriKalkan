@@ -18,9 +18,21 @@ public sealed partial class AppItemViewModel : ObservableObject
 
     public string Name => App.Name;
 
-    public string Detail => App.UserAdded
-        ? Strings.CustomApp
-        : App.Kind == AppKind.Store ? Strings.StoreApp : Strings.DesktopApp;
+    public string Detail => IsAlwaysBlocked
+        ? Strings.AlwaysBlocked
+        : App.UserAdded
+            ? Strings.CustomApp
+            : App.Kind switch
+            {
+                AppKind.Store => Strings.StoreApp,
+                AppKind.Service => Strings.WindowsServiceApp,
+                _ => Strings.DesktopApp,
+            };
+
+    /// <summary>Tasarruf Modu kapalıyken de engelli.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Detail))]
+    public partial bool IsAlwaysBlocked { get; set; }
 
     public ImageSource? Icon { get; }
 

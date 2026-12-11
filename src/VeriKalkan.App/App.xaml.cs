@@ -9,6 +9,7 @@ using VeriKalkan.Core.Apps;
 using VeriKalkan.Core.Firewall;
 using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
+using VeriKalkan.Core.Usage;
 using Wpf.Ui;
 
 namespace VeriKalkan.App;
@@ -54,6 +55,7 @@ public partial class App : Application
         window.Show();
 
         _singleInstance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
+        StartUsageMonitor(services);
         _ = RecoverAndWatchAsync(services);
     }
 
@@ -92,6 +94,21 @@ public partial class App : Application
             }
         };
         timer.Start();
+    }
+
+    /// <summary>Uygulama kataloğunu arka planda tarar ve anlık kullanım ölçümünü başlatır.</summary>
+    private static void StartUsageMonitor(IServiceProvider services)
+    {
+        _ = services.GetRequiredService<AppCatalogService>().GetAsync();
+        try
+        {
+            services.GetRequiredService<LiveUsageMonitor>().Start();
+        }
+        catch (Exception ex)
+        {
+            // Ölçüm başlamazsa liste boş kalır; Tasarruf Modu etkilenmez.
+            ErrorLog.Write(ex);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -137,10 +154,24 @@ public partial class App : Application
         s.AddSingleton(sp => new RuleBuilder(sp.GetRequiredService<IPackageLocator>()));
         s.AddSingleton<ProtectionManager>();
 
+        // Anlık kullanım
+        s.AddSingleton<AppDirectory>();
+        s.AddSingleton<IProcessResolver, ProcessResolver>();
+#if FAKE_FIREWALL
+        s.AddSingleton<IUsageSource, FakeUsageSource>();
+#else
+        s.AddSingleton<IUsageSource, EtwUsageSource>();
+#endif
+        s.AddSingleton(sp => new LiveUsageMonitor(
+            sp.GetRequiredService<IUsageSource>(),
+            sp.GetRequiredService<IProcessResolver>(),
+            () => sp.GetRequiredService<ProtectionManager>().IsOn));
+
         // Arayüz servisleri
         s.AddSingleton<AppThemeService>();
         s.AddSingleton<IContentDialogService, ContentDialogService>();
         s.AddSingleton<UserMessages>();
+        s.AddSingleton<AppCatalogService>();
 
         // Pencere ve sayfalar
         s.AddSingleton<MainWindow>();

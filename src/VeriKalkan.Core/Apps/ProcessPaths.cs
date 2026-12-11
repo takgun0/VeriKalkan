@@ -25,6 +25,27 @@ public static class ProcessPaths
         }
     }
 
+    /// <summary>Paketlenmiş (Store) bir sürecin paket ailesi adı; paketli değilse null.</summary>
+    public static string? TryGetPackageFamily(int processId)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero)
+            return null;
+        try
+        {
+            uint length = 256;
+            var buffer = new StringBuilder((int)length);
+            return GetPackageFamilyName(handle, ref length, buffer) == 0 ? buffer.ToString() : null;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder? familyName);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
 

@@ -51,6 +51,15 @@ public static class Strings
     public const string AddAppFilter = "Uygulamalar (*.exe)|*.exe";
     public const string ActiveNow = "Şu an internet kullananlar";
     public const string ActiveNowEmpty = "Şu an internet kullanan bir uygulama yok.";
+    public const string LiveDetailFormat = "{0}/sn · Bugün {1}";
+    public const string LiveBlockedAttempt = "Engellendi · internete çıkmaya çalışıyor";
+    public const string Block = "Engelle";
+    public const string Close = "Kapat";
+    public const string CloseConfirmTitleFormat = "{0} kapatılsın mı?";
+    public const string CloseConfirmText = "Uygulama hemen kapanır. Kaydedilmemiş işlerin varsa kaybolabilir.";
+    public const string CloseFailedFormat = "{0} kapatılamadı. Uygulamayı kendin kapatmayı dene.";
+    public const string AlwaysBlocked = "Her zaman engelli";
+    public const string WindowsServiceApp = "Windows hizmeti";
     public const string AllApps = "Tüm uygulamalar";
     public const string NoAppsFound = "Aramana uyan bir uygulama bulunamadı.";
     public const string Allowed = "İzinli";
