@@ -113,7 +113,7 @@ public class HotspotTests : IDisposable
         _network.Set(new NetworkSnapshot(null, false, false));
         _network.Set(new NetworkSnapshot("Telefonum", false, false));
         Assert.False(_protection.IsOn); // henüz karar verilmedi
-        await Task.Delay(1500);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
         Assert.True(_protection.IsOn);
         automation.Dispose();
     }
