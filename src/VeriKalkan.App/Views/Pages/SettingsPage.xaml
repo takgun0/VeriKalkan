@@ -36,10 +36,18 @@
                         <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.MyHotspotsHint}" />
                     </StackPanel>
                 </ui:CardControl.Header>
-                <ui:Button
-                    Command="{Binding AddCurrentNetworkCommand}"
-                    Content="{x:Static app:Strings.AddCurrentNetwork}"
-                    Icon="{ui:SymbolIcon Add24}" />
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Command="{Binding AddOtherNetworkCommand}"
+                        Content="{x:Static app:Strings.AddOtherNetwork}"
+                        Icon="{ui:SymbolIcon Search24}" />
+                    <ui:Button
+                        Appearance="Primary"
+                        Command="{Binding AddCurrentNetworkCommand}"
+                        Content="{x:Static app:Strings.AddCurrentNetwork}"
+                        Icon="{ui:SymbolIcon Add24}" />
+                </StackPanel>
             </ui:CardControl>
             <Border Margin="0,0,0,4" Padding="20,10" Style="{StaticResource RowCard}">
                 <StackPanel>
@@ -50,11 +58,12 @@
                         Visibility="{Binding HasNoHotspots, Converter={StaticResource BoolToVisibility}}" />
                     <ItemsControl ItemsSource="{Binding HotspotNetworks}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2">
+                            <DataTemplate DataType="{x:Type vm:HotspotItem}">
+                                <Grid Margin="0,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ui:SymbolIcon VerticalAlignment="Center" Symbol="Wifi124" />
@@ -63,9 +72,37 @@
                                         Margin="12,0"
                                         VerticalAlignment="Center"
                                         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                        Text="{Binding}" />
-                                    <ui:Button
+                                        Text="{Binding Name}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <StackPanel
                                         Grid.Column="2"
+                                        Margin="0,0,12,0"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock HorizontalAlignment="Right" Style="{StaticResource Caption}" Text="{x:Static app:Strings.NetworkQuota}" />
+                                            <TextBlock
+                                                HorizontalAlignment="Right"
+                                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                Style="{StaticResource Caption}"
+                                                Text="{x:Static app:Strings.NetworkQuotaHint}" />
+                                        </StackPanel>
+                                        <ui:NumberBox
+                                            Width="130"
+                                            AutomationProperties.Name="{Binding QuotaLabel}"
+                                            MaxDecimalPlaces="1"
+                                            Maximum="1000"
+                                            Minimum="0"
+                                            SmallChange="1"
+                                            Value="{Binding QuotaGb, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Static app:Strings.Gigabyte}" />
+                                    </StackPanel>
+                                    <ui:Button
+                                        Grid.Column="3"
                                         Appearance="Transparent"
                                         Command="{Binding DataContext.RemoveNetworkCommand, ElementName=Root}"
                                         CommandParameter="{Binding}"
@@ -92,30 +129,6 @@
 
             <!--  Veri  -->
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionData}" />
-            <ui:CardControl Icon="{ui:SymbolIcon Gauge24}" Style="{StaticResource SettingCard}">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource BodyStrong}" Text="{x:Static app:Strings.MonthlyQuota}" />
-                        <TextBlock Style="{StaticResource Caption}" Text="{x:Static app:Strings.MonthlyQuotaHint}" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <ui:NumberBox
-                        Width="130"
-                        AutomationProperties.Name="{x:Static app:Strings.MonthlyQuota}"
-                        MaxDecimalPlaces="1"
-                        Maximum="1000"
-                        Minimum="0"
-                        SmallChange="1"
-                        Value="{Binding MonthlyQuotaGb, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock
-                        Margin="10,0,0,0"
-                        VerticalAlignment="Center"
-                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="{x:Static app:Strings.Gigabyte}" />
-                </StackPanel>
-            </ui:CardControl>
-
             <ui:CardControl Icon="{ui:SymbolIcon Globe24}" Style="{StaticResource SettingCard}">
                 <ui:CardControl.Header>
                     <StackPanel>

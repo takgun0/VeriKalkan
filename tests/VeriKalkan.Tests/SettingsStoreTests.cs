@@ -14,13 +14,41 @@ public class SettingsStoreTests
         {
             s.Theme = ThemeChoice.Dark;
             s.HotspotNetworks.Add("Telefonum");
-            s.MonthlyQuotaGb = 15;
+            s.SetQuota("Telefonum", 15);
         });
 
         var reloaded = new SettingsStore(new JsonStore(dir.Path)).Current;
         Assert.Equal(ThemeChoice.Dark, reloaded.Theme);
         Assert.Equal(["Telefonum"], reloaded.HotspotNetworks);
-        Assert.Equal(15, reloaded.MonthlyQuotaGb);
+        Assert.Equal(15, reloaded.QuotaFor("TELEFONUM"));
+    }
+
+    [Fact]
+    public void Eski_ortak_kota_her_hotspota_ayri_sinir_olur()
+    {
+        using var dir = new TempDirectory();
+        new SettingsStore(new JsonStore(dir.Path)).Update(s =>
+        {
+            s.HotspotNetworks.AddRange(["Telefonum", "Tablet"]);
+            s.SetQuota("Tablet", 5);
+            s.MonthlyQuotaGb = 20;
+        });
+
+        var reloaded = new SettingsStore(new JsonStore(dir.Path)).Current;
+        Assert.Equal(20, reloaded.QuotaFor("Telefonum"));
+        Assert.Equal(5, reloaded.QuotaFor("Tablet")); // önceden konan sınır korunur
+        Assert.Equal(0, reloaded.MonthlyQuotaGb);
+    }
+
+    [Fact]
+    public void Hotspot_kaldirilinca_siniri_da_silinir()
+    {
+        var s = new AppSettings();
+        s.HotspotNetworks.Add("Telefonum");
+        s.SetQuota("Telefonum", 10);
+        s.RemoveHotspot("telefonum");
+        Assert.Empty(s.HotspotNetworks);
+        Assert.Empty(s.HotspotQuotasGb);
     }
 
     [Fact]

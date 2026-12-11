@@ -1,4 +1,4 @@
-using Windows.Networking.Connectivity;
+﻿using Windows.Networking.Connectivity;
 
 namespace VeriKalkan.Core.Network;
 
@@ -20,6 +20,9 @@ public interface INetworkMonitor
     event EventHandler? Changed;
 
     void Start();
+
+    /// <summary>Bu bilgisayarın kayıtlı Wi-Fi ağlarının adları.</summary>
+    IReadOnlyList<string> KnownWifiNames();
 }
 
 /// <summary>Windows'un ağ bilgisinden bağlı Wi-Fi ağını okur. Yönetici gerektirmez.</summary>
@@ -50,6 +53,23 @@ public sealed class WindowsNetworkMonitor : INetworkMonitor, IDisposable
             return;
         _current = next;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public IReadOnlyList<string> KnownWifiNames()
+    {
+        try
+        {
+            return NetworkInformation.GetConnectionProfiles()
+                .Where(p => p.IsWlanConnectionProfile && !string.IsNullOrWhiteSpace(p.ProfileName))
+                .Select(p => p.ProfileName.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
     }
 
     internal static NetworkSnapshot Read()

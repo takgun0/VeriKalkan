@@ -1,4 +1,4 @@
-using VeriKalkan.Core.Protection;
+﻿using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
 
 namespace VeriKalkan.Core.Network;
@@ -166,6 +166,10 @@ public sealed class FakeNetworkMonitor : INetworkMonitor
     public void Start()
     {
     }
+
+    public List<string> Known { get; } = [];
+
+    public IReadOnlyList<string> KnownWifiNames() => Known;
 
     public void Set(NetworkSnapshot snapshot)
     {

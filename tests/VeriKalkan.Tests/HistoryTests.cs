@@ -103,34 +103,50 @@ public class HistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Kota_yuzde_80de_ayda_bir_kez_uyarir()
+    public async Task Her_hotspotun_siniri_ayri_ve_ayda_bir_kez_uyarir()
     {
         var settings = new SettingsStore(_store);
         settings.Update(s =>
         {
-            s.MonthlyQuotaGb = 1;
-            s.HotspotNetworks.Add("Telefonum");
+            s.HotspotNetworks.AddRange(["Telefonum", "Tablet", "Sinirsiz"]);
+            s.SetQuota("Telefonum", 1);
+            s.SetQuota("Tablet", 2);
+            s.SetQuota("Ev", 1); // hotspot değil: sınırı sayılmaz
         });
         _reader.Data["Telefonum"] = new() { [Today] = 700 * MB };
-        _reader.Data["Ev"] = new() { [Today] = 5000 * MB }; // hotspot değil: kotaya sayılmaz
+        _reader.Data["Tablet"] = new() { [Today] = 1700 * MB }; // 2 GB'nin %83'ü
+        _reader.Data["Sinirsiz"] = new() { [Today] = 9000 * MB };
+        _reader.Data["Ev"] = new() { [Today] = 5000 * MB };
         var counter = NewCounter();
         await counter.FullScanAsync();
         var quota = new QuotaWatcher(counter, settings);
-        var warnings = new List<(long, long)>();
-        quota.Warning += (_, w) => warnings.Add(w);
+        var alerts = new List<QuotaAlert>();
+        quota.Warning += (_, a) => alerts.Add(a);
+
+        Assert.Equal(["Telefonum", "Tablet"], quota.Statuses(Today).Select(q => q.Network));
+        Assert.Null(quota.StatusOf("Ev", Today));
 
         quota.Check(Today);
-        Assert.Empty(warnings);
+        var tablet = Assert.Single(alerts);
+        Assert.Equal(("Tablet", false), (tablet.Network, tablet.Reached));
 
-        _reader.Data["Telefonum"][Today] = 850 * MB;
+        // Telefonum sınırı doğrudan aşar: yalnızca "ulaştın" uyarısı gelir.
+        _reader.Data["Telefonum"][Today] = 1100 * MB;
         await counter.FullScanAsync();
         quota.Check(Today);
         quota.Check(Today);
-        var w = Assert.Single(warnings);
-        Assert.Equal(850 * MB, w.Item1);
+        Assert.Equal(2, alerts.Count);
+        Assert.Equal(("Telefonum", true), (alerts[1].Network, alerts[1].Reached));
+
+        // Tablet de sınıra ulaşır: ikinci, ayrı uyarı.
+        _reader.Data["Tablet"][Today] = 2100 * MB;
+        await counter.FullScanAsync();
+        quota.Check(Today);
+        Assert.Equal(3, alerts.Count);
+        Assert.Equal(("Tablet", true), (alerts[2].Network, alerts[2].Reached));
 
         quota.Check(Today.AddMonths(1)); // yeni ay: bu ayın verisi yok, uyarı yok
-        Assert.Single(warnings);
+        Assert.Equal(3, alerts.Count);
     }
 }
 

@@ -29,7 +29,12 @@ public sealed partial class NetworkUsageItem : ObservableObject
 
     public long Bytes { get; init; }
 
-    public string BytesText => ByteFormatter.Format(Bytes);
+    /// <summary>Bu ay görünümünde, sınırı olan hotspot için sınır (bayt); yoksa 0.</summary>
+    public long LimitBytes { get; init; }
+
+    public string BytesText => LimitBytes > 0
+        ? $"{ByteFormatter.Format(Bytes)} / {ByteFormatter.Format(LimitBytes)}"
+        : ByteFormatter.Format(Bytes);
 
     /// <summary>En çok harcayana göre oran (0–100).</summary>
     public double Percent { get; init; }
@@ -142,6 +147,9 @@ public sealed partial class UsageViewModel : ObservableObject
                 Name = name,
                 IsHotspot = settings.IsHotspot(name),
                 Bytes = bytes,
+                LimitBytes = SelectedPeriod == UsagePeriod.Month && settings.IsHotspot(name) && settings.QuotaFor(name) > 0
+                    ? QuotaWatcher.QuotaBytes(settings.QuotaFor(name))
+                    : 0,
                 Percent = Math.Max(2, bytes * 100.0 / max),
                 IsExpanded = expanded.Contains(name),
             };

@@ -1,4 +1,4 @@
-namespace VeriKalkan.Core.Storage;
+﻿namespace VeriKalkan.Core.Storage;
 
 /// <summary>Ayarları bellekte tutar, değişince diske yazar ve haber verir.</summary>
 public sealed class SettingsStore
@@ -11,6 +11,23 @@ public sealed class SettingsStore
     {
         _store = store;
         _current = store.Load<AppSettings>(FileName);
+        MigrateSharedQuota();
+    }
+
+    /// <summary>Eski ortak kota, her hotspot'a ayrı sınır olarak aktarılır (genelde her hattın kendi paketi var).</summary>
+    private void MigrateSharedQuota()
+    {
+        if (_current.MonthlyQuotaGb <= 0)
+            return;
+        var next = _current.Clone();
+        foreach (var network in next.HotspotNetworks)
+        {
+            if (next.QuotaFor(network) <= 0)
+                next.SetQuota(network, next.MonthlyQuotaGb);
+        }
+        next.MonthlyQuotaGb = 0;
+        _store.Save(FileName, next);
+        _current = next;
     }
 
     public event EventHandler? Changed;

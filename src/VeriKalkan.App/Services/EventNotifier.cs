@@ -24,8 +24,8 @@ public sealed class EventNotifier(
         automation.Notify += (_, e) => OnHotspotEvent(e);
         watcher.Alert += (_, a) => OnBackgroundAlert(a);
         quota.Warning += (_, q) => notifications.Show(
-            Strings.QuotaWarningTitle,
-            string.Format(Strings.QuotaWarningTextFormat, ByteFormatter.Format(q.Used), ByteFormatter.Format(q.Quota)),
+            string.Format(q.Reached ? Strings.QuotaReachedTitleFormat : Strings.QuotaWarningTitleFormat, q.Network),
+            string.Format(q.Reached ? Strings.QuotaReachedTextFormat : Strings.QuotaWarningTextFormat, ByteFormatter.Format(q.Used), ByteFormatter.Format(q.Quota)),
             warning: true);
     }
 

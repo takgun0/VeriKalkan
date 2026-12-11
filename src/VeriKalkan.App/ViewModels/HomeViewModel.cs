@@ -168,25 +168,23 @@ public sealed partial class HomeViewModel : ObservableObject
         TodayBytes = name is null ? 0 : _counter.Total(name, today, today);
         MonthBytes = name is null ? 0 : _counter.Total(name, monthFrom, today);
 
+        // Hotspot'taysan o ağın sınırı; değilsen sınırına en çok yaklaşan hotspot gösterilir.
         var settings = _settings.Current;
-        HasQuota = settings.MonthlyQuotaGb > 0 && settings.HotspotNetworks.Count > 0;
-        if (settings.MonthlyQuotaGb <= 0)
+        var status = name is not null && settings.IsHotspot(name)
+            ? _quota.StatusOf(name, today)
+            : _quota.Statuses(today).OrderByDescending(q => q.Percent).FirstOrDefault();
+        HasQuota = status is not null;
+        if (status is null)
         {
             QuotaPercent = 0;
-            QuotaText = Strings.NoQuota;
-            return;
-        }
-        if (settings.HotspotNetworks.Count == 0)
-        {
-            QuotaPercent = 0;
-            QuotaText = Strings.QuotaNoHotspots;
+            QuotaText = settings.HotspotNetworks.Count == 0 ? Strings.QuotaNoHotspots
+                : name is not null && settings.IsHotspot(name) ? Strings.NoQuotaForThis
+                : Strings.NoQuota;
             return;
         }
 
-        var quotaBytes = QuotaWatcher.QuotaBytes(settings.MonthlyQuotaGb);
-        var used = _quota.UsedThisMonth(today);
-        QuotaPercent = Math.Clamp(used * 100.0 / quotaBytes, 0, 100);
-        QuotaText = string.Format(Strings.QuotaFormat, ByteFormatter.Format(used), ByteFormatter.Format(quotaBytes), Math.Round(used * 100.0 / quotaBytes));
+        QuotaPercent = Math.Clamp(status.Percent, 0, 100);
+        QuotaText = string.Format(Strings.QuotaFormat, status.Network, ByteFormatter.Format(status.Used), ByteFormatter.Format(status.Quota), Math.Round(status.Percent));
     }
 
     private static void OnUi(Action action) => Application.Current?.Dispatcher.BeginInvoke(action);

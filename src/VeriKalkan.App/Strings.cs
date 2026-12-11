@@ -40,9 +40,10 @@ public static class Strings
     public const string UsageOnThisNetwork = "Bu ağda harcanan";
     public const string Today = "Bugün";
     public const string ThisMonth = "Bu ay";
-    public const string QuotaFormat = "Hotspot'ta bu ay {0} / {1} · %{2}";
-    public const string QuotaNoHotspots = "Kota, hotspot ağlarında harcananı sayar. Ayarlar'dan hotspot ağını ekle.";
-    public const string NoQuota = "Aylık kota belirlemedin. Ayarlar'dan ekleyebilirsin.";
+    public const string QuotaFormat = "{0}: bu ay {1} / {2} · %{3}";
+    public const string QuotaNoHotspots = "Sınır, hotspot ağlarında harcananı sayar. Ayarlar'dan hotspot ağını ekle.";
+    public const string NoQuota = "Hotspot'ların için aylık sınır koymadın. Ayarlar'dan ekleyebilirsin.";
+    public const string NoQuotaForThis = "Bu hotspot için aylık sınır koymadın. Ayarlar'dan ekleyebilirsin.";
 
     // Uygulamalar
     public const string AppsTitle = "Uygulamalar";
@@ -84,8 +85,10 @@ public static class Strings
     public const string UsageLoading = "Ağlar okunuyor…";
 
     // Kota
-    public const string QuotaWarningTitle = "Kotanın %80'ine geldin";
-    public const string QuotaWarningTextFormat = "Hotspot'ta bu ay {0} harcadın. Aylık kotan {1}.";
+    public const string QuotaWarningTitleFormat = "{0}: sınırın %80'ine geldin";
+    public const string QuotaWarningTextFormat = "Bu ay bu ağda {0} harcadın. Aylık sınırın {1}.";
+    public const string QuotaReachedTitleFormat = "{0}: aylık sınıra ulaştın";
+    public const string QuotaReachedTextFormat = "Bu ay bu ağda {0} harcadın, sınırın {1}. Gerekmeyen uygulamaları kapatmanı öneririm.";
 
     // Ayarlar
     public const string SettingsTitle = "Ayarlar";
@@ -93,12 +96,17 @@ public static class Strings
     public const string SectionData = "Veri";
     public const string SectionGeneral = "Genel";
     public const string MyHotspots = "Hotspot ağlarım";
-    public const string MyHotspotsHint = "Bu ağlara bağlanınca Tasarruf Modu kendiliğinden açılır.";
+    public const string MyHotspotsHint = "Bu ağlara bağlanınca Tasarruf Modu kendiliğinden açılır. Her birine ayrı aylık sınır koyabilirsin.";
     public const string AddCurrentNetwork = "Şu anki ağı ekle";
+    public const string AddOtherNetwork = "Başka ağ ekle";
+    public const string AddOtherNetworkTitle = "Hotspot ağı ekle";
+    public const string AddOtherNetworkText = "Bu bilgisayarın daha önce bağlandığı ağlardan birini seç ya da ağın adını yaz.";
+    public const string AddOtherNetworkName = "Ağın adı";
+    public const string Add = "Ekle";
+    public const string NetworkQuota = "Aylık sınır";
+    public const string NetworkQuotaHint = "0 = sınır yok";
     public const string NoHotspots = "Henüz hotspot ağı eklemedin.";
     public const string Remove = "Kaldır";
-    public const string MonthlyQuota = "Aylık kota";
-    public const string MonthlyQuotaHint = "Kotanın %80'ine gelince seni uyarırım. 0 yazarsan kota olmaz.";
     public const string Gigabyte = "GB";
     public const string MeteredConnection = "Bu ağı ölçülü bağlantı yap";
     public const string MeteredConnectionHint = "Windows da bu ağda güncelleme gibi işleri erteler.";

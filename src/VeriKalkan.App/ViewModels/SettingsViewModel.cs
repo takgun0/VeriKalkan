@@ -14,6 +14,35 @@ namespace VeriKalkan.App.ViewModels;
 
 public sealed record ThemeOption(ThemeChoice Value, string Label);
 
+/// <summary>Ayarlar'daki hotspot satırı: ağın adı ve aylık sınırı.</summary>
+public sealed partial class HotspotItem : ObservableObject
+{
+    private readonly Action<HotspotItem> _quotaChanged;
+    internal bool Loading;
+
+    public HotspotItem(string name, double quotaGb, Action<HotspotItem> quotaChanged)
+    {
+        Name = name;
+        _quotaChanged = quotaChanged;
+        Loading = true;
+        QuotaGb = quotaGb;
+        Loading = false;
+    }
+
+    public string Name { get; }
+
+    public string QuotaLabel => $"{Name} · {Strings.NetworkQuota}";
+
+    [ObservableProperty]
+    public partial double? QuotaGb { get; set; }
+
+    partial void OnQuotaGbChanged(double? value)
+    {
+        if (!Loading)
+            _quotaChanged(this);
+    }
+}
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsStore _settings;
@@ -24,6 +53,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly HotspotAutomation _automation;
     private readonly IMeteredSetting _metered;
     private readonly IStartupTask _startup;
+    private readonly INetworkMonitor _network;
     private bool _loading;
 
     public SettingsViewModel(
@@ -34,8 +64,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         UserMessages messages,
         HotspotAutomation automation,
         IMeteredSetting metered,
-        IStartupTask startup)
+        IStartupTask startup,
+        INetworkMonitor network)
     {
+        _network = network;
         _settings = settings;
         _theme = theme;
         _dialogs = dialogs;
@@ -57,15 +89,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(ThemeChoice.Dark, Strings.ThemeDark),
     ];
 
-    public ObservableCollection<string> HotspotNetworks { get; } = [];
+    public ObservableCollection<HotspotItem> HotspotNetworks { get; } = [];
 
     public bool HasNoHotspots => HotspotNetworks.Count == 0;
 
     [ObservableProperty]
     public partial ThemeChoice SelectedTheme { get; set; }
-
-    [ObservableProperty]
-    public partial double? MonthlyQuotaGb { get; set; }
 
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
@@ -141,12 +170,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _theme.Apply(value);
     }
 
-    partial void OnMonthlyQuotaGbChanged(double? value)
+    private void OnQuotaChanged(HotspotItem item)
     {
-        if (_loading)
-            return;
-        var quota = Math.Max(0, value ?? 0);
-        _settings.Update(s => s.MonthlyQuotaGb = quota);
+        var quota = Math.Max(0, item.QuotaGb ?? 0);
+        _settings.Update(s => s.SetQuota(item.Name, quota));
     }
 
     partial void OnStartWithWindowsChanged(bool value)
@@ -198,18 +225,78 @@ public sealed partial class SettingsViewModel : ObservableObject
         });
     }
 
+    /// <summary>Bağlı olmadığın bir ağı (kayıtlı Wi-Fi'lardan ya da adını yazarak) hotspot olarak ekler.</summary>
     [RelayCommand]
-    private void RemoveNetwork(string name) =>
-        _settings.Update(s => s.HotspotNetworks.RemoveAll(n => n == name));
+    private async Task AddOtherNetworkAsync()
+    {
+        var current = _settings.Current;
+        var names = _network.KnownWifiNames().Where(n => !current.IsHotspot(n)).ToList();
+        var box = new System.Windows.Controls.ComboBox
+        {
+            IsEditable = true,
+            ItemsSource = names,
+            MinWidth = 340,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        System.Windows.Automation.AutomationProperties.SetName(box, Strings.AddOtherNetworkName);
+        var dialog = new ContentDialog
+        {
+            Title = Strings.AddOtherNetworkTitle,
+            Content = new System.Windows.Controls.StackPanel
+            {
+                Children =
+                {
+                    new System.Windows.Controls.TextBlock { Text = Strings.AddOtherNetworkText, TextWrapping = TextWrapping.Wrap },
+                    box,
+                },
+            },
+            PrimaryButtonText = Strings.Add,
+            CloseButtonText = Strings.Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        box.Loaded += (_, _) => box.Focus();
 
+        if (await _dialogs.ShowAsync(dialog, CancellationToken.None) != ContentDialogResult.Primary)
+            return;
+        var name = box.Text?.Trim();
+        if (string.IsNullOrEmpty(name))
+            return;
+        _settings.Update(s =>
+        {
+            if (!s.IsHotspot(name))
+                s.HotspotNetworks.Add(name);
+            s.IgnoredNetworks.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    [RelayCommand]
+    private void RemoveNetwork(HotspotItem item) =>
+        _settings.Update(s => s.RemoveHotspot(item.Name));
+
+    /// <summary>
+    /// Ad listesi değişmediyse satırlar yeniden oluşturulmaz (sınır yazılırken kutu odağını kaybetmesin);
+    /// yalnızca sınırlar tazelenir.
+    /// </summary>
     private void LoadHotspots()
     {
-        var list = _settings.Current.HotspotNetworks;
-        if (list.SequenceEqual(HotspotNetworks))
+        var s = _settings.Current;
+        if (s.HotspotNetworks.SequenceEqual(HotspotNetworks.Select(h => h.Name)))
+        {
+            foreach (var item in HotspotNetworks)
+            {
+                var quota = s.QuotaFor(item.Name);
+                if (Math.Abs((item.QuotaGb ?? 0) - quota) > 0.0001)
+                {
+                    item.Loading = true;
+                    item.QuotaGb = quota;
+                    item.Loading = false;
+                }
+            }
             return;
+        }
         HotspotNetworks.Clear();
-        foreach (var n in list)
-            HotspotNetworks.Add(n);
+        foreach (var n in s.HotspotNetworks)
+            HotspotNetworks.Add(new HotspotItem(n, s.QuotaFor(n), OnQuotaChanged));
         OnPropertyChanged(nameof(HasNoHotspots));
     }
 
@@ -281,7 +368,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             var s = _settings.Current;
             SelectedTheme = s.Theme;
-            MonthlyQuotaGb = s.MonthlyQuotaGb;
             StartWithWindows = StartupEnabled();
             BrowserSaver = s.BrowserSaver;
             LoadHotspots();
