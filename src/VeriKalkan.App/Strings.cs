@@ -93,7 +93,6 @@ public static class Strings
     // Ayarlar
     public const string SettingsTitle = "Ayarlar";
     public const string SectionHotspot = "Hotspot";
-    public const string SectionData = "Veri";
     public const string SectionGeneral = "Genel";
     public const string MyHotspots = "Hotspot ağlarım";
     public const string MyHotspotsHint = "Bu ağlara bağlanınca Tasarruf Modu kendiliğinden açılır. Her birine ayrı aylık sınır koyabilirsin.";
@@ -109,9 +108,7 @@ public static class Strings
     public const string Remove = "Kaldır";
     public const string Gigabyte = "GB";
     public const string MeteredConnection = "Bu ağı ölçülü bağlantı yap";
-    public const string MeteredConnectionHint = "Windows da bu ağda güncelleme gibi işleri erteler.";
-    public const string BrowserSaver = "Chrome ve Edge'i de tasarrufa al";
-    public const string BrowserSaverHint = "Tasarruf Modu açıkken sayfalar önceden yüklenmez, videolar kendiliğinden oynamaz, tarayıcı kapanınca arka planda çalışmaz. Bu sırada tarayıcı menüsünde \"kuruluşunuz tarafından yönetiliyor\" yazısı görünür; mod kapanınca kalkar. Bazı değişiklikler tarayıcıyı yeniden açınca geçerli olur.";
+    public const string MeteredConnectionHint = "Windows da bu ağda güncelleme gibi işleri erteler. Tasarruf Modu açıkken bağlı ağ zaten ölçülü yapılır, mod kapanınca eski haline döner.";
     public const string StartWithWindows = "Windows ile başlat";
     public const string StartWithWindowsHint = "Bilgisayar açılınca VeriKalkan arka planda hazır bekler.";
     public const string Theme = "Tema";

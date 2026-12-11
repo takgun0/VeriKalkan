@@ -44,9 +44,12 @@ public sealed class HotspotAutomation : IDisposable
     private bool _lastWasHotspot;
     private bool _warnedHidden;
     private List<string> _knownHotspots = [];
+    private readonly Func<string, bool>? _meteredByUs;
 
-    public HotspotAutomation(INetworkMonitor network, SettingsStore settings, ProtectionManager protection, TimeSpan? settle = null)
+    /// <param name="meteredByUs">VeriKalkan'ın ölçülü yaptığı ağlar için "hotspot mu?" diye sorulmaz.</param>
+    public HotspotAutomation(INetworkMonitor network, SettingsStore settings, ProtectionManager protection, TimeSpan? settle = null, Func<string, bool>? meteredByUs = null)
     {
+        _meteredByUs = meteredByUs;
         _network = network;
         _settings = settings;
         _protection = protection;
@@ -121,6 +124,7 @@ public sealed class HotspotAutomation : IDisposable
 
             if (networkChanged && name is not null && !isHotspot && current.IsMetered
                 && !settings.IgnoredNetworks.Contains(name, StringComparer.OrdinalIgnoreCase)
+                && _meteredByUs?.Invoke(name) != true
                 && _suggested.Add(name))
             {
                 Notify?.Invoke(this, new HotspotEvent(HotspotEventKind.SuggestHotspot, name));

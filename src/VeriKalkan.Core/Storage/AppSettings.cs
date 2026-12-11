@@ -34,9 +34,6 @@ public sealed class AppSettings
 
     public bool WizardCompleted { get; set; }
 
-    /// <summary>Tasarruf Modu açıkken Chrome ve Edge'e de veri tasarrufu ayarları uygulansın mı.</summary>
-    public bool BrowserSaver { get; set; }
-
     public bool IsHotspot(string? network) =>
         network is not null && HotspotNetworks.Contains(network, StringComparer.OrdinalIgnoreCase);
 
@@ -69,6 +66,5 @@ public sealed class AppSettings
         StartWithWindows = StartWithWindows,
         QuotaWarnings = [.. QuotaWarnings],
         WizardCompleted = WizardCompleted,
-        BrowserSaver = BrowserSaver,
     };
 }

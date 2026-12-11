@@ -54,6 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IMeteredSetting _metered;
     private readonly IStartupTask _startup;
     private readonly INetworkMonitor _network;
+    private readonly MeteredSaver _meteredSaver;
     private bool _loading;
 
     public SettingsViewModel(
@@ -65,9 +66,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         HotspotAutomation automation,
         IMeteredSetting metered,
         IStartupTask startup,
-        INetworkMonitor network)
+        INetworkMonitor network,
+        MeteredSaver meteredSaver)
     {
         _network = network;
+        _meteredSaver = meteredSaver;
         _settings = settings;
         _theme = theme;
         _dialogs = dialogs;
@@ -99,15 +102,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
 
-    [ObservableProperty]
-    public partial bool BrowserSaver { get; set; }
-
-    // Uygulama ve geri alma App tarafında yapılır (ayar değişince); burada yalnızca kaydedilir.
-    partial void OnBrowserSaverChanged(bool value)
-    {
-        if (!_loading)
-            _settings.Update(s => s.BrowserSaver = value);
-    }
 
     /// <summary>Şu anki Wi-Fi ağı Windows'ta ölçülü mü.</summary>
     [ObservableProperty]
@@ -148,6 +142,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         bool ok;
         try
         {
+            // Elle verilen karar geçerli: Tasarruf Modu kapanınca bu ağa dokunulmaz.
+            _meteredSaver.UserChanged(name);
             ok = await _metered.SetAsync(name, value);
         }
         catch (Exception ex)
@@ -369,7 +365,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             var s = _settings.Current;
             SelectedTheme = s.Theme;
             StartWithWindows = StartupEnabled();
-            BrowserSaver = s.BrowserSaver;
             LoadHotspots();
             RefreshNetwork();
         }

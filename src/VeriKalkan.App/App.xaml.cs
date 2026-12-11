@@ -6,7 +6,6 @@ using VeriKalkan.App.ViewModels;
 using VeriKalkan.App.Views;
 using VeriKalkan.App.Views.Pages;
 using VeriKalkan.Core.Apps;
-using VeriKalkan.Core.Browsers;
 using VeriKalkan.Core.Firewall;
 using VeriKalkan.Core.History;
 using VeriKalkan.Core.Network;
@@ -158,40 +157,33 @@ public partial class App : Application
         }
 
         StartSyncTimer(protection);
-        WatchBrowserSaver(services);
+        WatchMeteredSaver(services);
     }
 
     /// <summary>
-    /// Chrome/Edge tasarrufu: mod açık ve ayar açıksa politikalar yazılır, değilse geri alınır.
-    /// Açılışta da çalışır; önceki oturum çöktüyse kalan politikaları temizler.
+    /// Mod açıkken bağlı Wi-Fi ölçülü yapılır (Windows güncellemeleri kendiliğinden bekletir),
+    /// kapanınca geri alınır. Açılışta da çalışır; önceki oturum çöktüyse kalanı geri alır.
     /// </summary>
-    private static void WatchBrowserSaver(IServiceProvider services)
+    private static void WatchMeteredSaver(IServiceProvider services)
     {
-        var saver = services.GetRequiredService<BrowserSaver>();
+        var saver = services.GetRequiredService<MeteredSaver>();
         var protection = services.GetRequiredService<ProtectionManager>();
-        var settings = services.GetRequiredService<SettingsStore>();
-        var gate = new SemaphoreSlim(1, 1);
+        var network = services.GetRequiredService<INetworkMonitor>();
 
         async void Reconcile()
         {
-            await gate.WaitAsync();
             try
             {
-                var shouldApply = protection.IsOn && settings.Current.BrowserSaver;
-                await Task.Run(() => saver.Reconcile(shouldApply));
+                await saver.ReconcileAsync(protection.IsOn);
             }
             catch (Exception ex)
             {
                 ErrorLog.Write(ex);
             }
-            finally
-            {
-                gate.Release();
-            }
         }
 
         protection.Changed += (_, _) => Reconcile();
-        settings.Changed += (_, _) => Reconcile();
+        network.Changed += (_, _) => Reconcile();
         Reconcile();
     }
 
@@ -295,10 +287,12 @@ public partial class App : Application
 
         // Ağ, hotspot ve başlangıç
         s.AddSingleton<INetworkMonitor, WindowsNetworkMonitor>();
+        s.AddSingleton<MeteredSaver>();
         s.AddSingleton(sp => new HotspotAutomation(
             sp.GetRequiredService<INetworkMonitor>(),
             sp.GetRequiredService<SettingsStore>(),
-            sp.GetRequiredService<ProtectionManager>()));
+            sp.GetRequiredService<ProtectionManager>(),
+            meteredByUs: sp.GetRequiredService<MeteredSaver>().ChangedByUs));
         // Geçmiş: Windows'un ağ ölçümü yalnızca okunur, deneme modunda da gerçek veri kullanılır.
         s.AddSingleton<INetworkUsageReader, WindowsNetworkUsageReader>();
         s.AddSingleton(sp => new NetworkUsageCounter(
@@ -311,13 +305,6 @@ public partial class App : Application
             sp.GetRequiredService<LiveUsageMonitor>(),
             sp.GetRequiredService<INetworkMonitor>()));
         s.AddSingleton<QuotaWatcher>();
-#if FAKE_FIREWALL
-        s.AddSingleton<IPolicyRegistry, FakePolicyRegistry>();
-#else
-        s.AddSingleton<IPolicyRegistry, WindowsPolicyRegistry>();
-#endif
-        s.AddSingleton<BrowserSaver>();
-
 #if FAKE_FIREWALL
         s.AddSingleton<IMeteredSetting, FakeMeteredSetting>();
         s.AddSingleton<IStartupTask, FakeStartupTask>();
