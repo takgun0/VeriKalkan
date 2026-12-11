@@ -95,6 +95,18 @@ scripts/Acil-Durum.ps1  Elle geri alma betiği
 - **Bildirimler:** Bildirimler VeriKalkan'ın kendi penceresinde görünür. Bu yüzden Windows'un "Rahatsız etme" modu açıkken de görünürler.
 - **Kurumsal bilgisayarlar:** Güvenlik duvarını kurum yönetiyorsa (grup ilkesi) VeriKalkan ayar değiştiremez ve bunu söyler.
 
+## VPN kullanıyorsan
+
+- **VPN uygulamasına izin ver:** Tasarruf Modu açıkken VPN uygulaması da izinli olmalı, yoksa VPN bağlanamaz. Uygulamalar sayfasında VPN programını (ör. OpenVPN Connect) izinli yap.
+- **Engelleme VPN'de de çalışır:** Windows Güvenlik Duvarı uygulamaları VPN'in içinden geçen trafikte de ayırt eder. İzinsiz uygulama VPN üzerinden de internete çıkamaz.
+- **Hotspot tanıma değişmez:** VPN açıkken de altta bağlı olunan Wi-Fi ağı okunur, otomatik açma ve sınırlar o ağa göre çalışır.
+- **Ağ sayaçları doğru kalır:** Ağ başına sayaç Wi-Fi bağdaştırıcısından geçen her şeyi sayar; VPN'in şifreleme payı (genelde %5–15) da buna dahildir. VPN veri kullanımını bu kadar artırır.
+- **Anlık uygulama listesi:** VPN'den geçen uygulamalar kendi adlarıyla görünür. VPN uygulamasının kendisi de listede görünür; onun harcadığı, içinden geçen uygulamaların toplamı artı şifreleme payıdır. Bu yüzden VPN açıkken uygulamaların toplamı, ağın gerçek kullanımından fazla görünür.
+- **Sınırlar:**
+  - VPN çekirdekte çalışıyorsa (ör. OpenVPN "Data Channel Offload", WireGuard), şifreli trafik VPN uygulaması yerine "Windows sistemi" altında görünebilir.
+  - Windows'un kendi VPN'i (IKEv2, SSTP, L2TP) ve çekirdekte çalışan VPN'ler Tasarruf Modu açıkken bağlanamayabilir; bu durumda modu kapatıp bağlan, sonra yeniden aç.
+  - VPN'in "internet kesici" (kill switch) özelliği kendi kurallarını ekler. VeriKalkan'ın kurallarıyla birlikte çalışır ama mod kapanınca internet yine VPN'in kendi ayarına bağlıdır.
+
 ## Verilerin nerede?
 
 Her şey `%AppData%\VeriKalkan` klasöründe:

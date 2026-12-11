@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
@@ -48,9 +48,18 @@ public static class AddressRules
         address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new IPAddress(address.GetAddressBytes());
 }
 
-/// <summary>Wi-Fi bağdaştırıcısının o anki IP adresleri. Ağ değişince kendini yeniler.</summary>
+/// <summary>
+/// Wi-Fi bağdaştırıcısının o anki IP adresleri. Ağ değişince kendini yeniler.
+/// Wi-Fi açıkken bağlı bir VPN varsa VPN bağdaştırıcısının adresleri de sayılır: VPN'den geçen
+/// uygulamaların bağlantıları VPN adresinden çıkar, ama veri sonuçta Wi-Fi'dan harcanır.
+/// </summary>
 public sealed class WifiAddresses : IDisposable
 {
+    private static readonly string[] VpnHints =
+        ["TAP-Windows", "TAP-", "Wintun", "WireGuard", "OpenVPN", "Data Channel Offload", "VPN", "Tunnel"];
+
+    private static readonly string[] NotVpn = ["Teredo", "ISATAP", "6to4", "IP-HTTPS", "Loopback"];
+
     private volatile HashSet<IPAddress> _addresses = [];
 
     public WifiAddresses()
@@ -59,28 +68,50 @@ public sealed class WifiAddresses : IDisposable
         NetworkChange.NetworkAddressChanged += OnChanged;
     }
 
+    /// <summary>Şu an bağlı bir VPN bağdaştırıcısı var mı (Wi-Fi açıkken).</summary>
+    public bool VpnActive { get; private set; }
+
     public bool Contains(IPAddress address) => _addresses.Contains(AddressRules.Normalize(address));
 
     public void Dispose() => NetworkChange.NetworkAddressChanged -= OnChanged;
+
+    /// <summary>Bağdaştırıcı bir VPN tüneli mi? (PPP/tünel türü ya da bilinen VPN sürücüsü)</summary>
+    public static bool IsVpnAdapter(NetworkInterfaceType type, string description)
+    {
+        if (NotVpn.Any(n => description.Contains(n, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        return type is NetworkInterfaceType.Ppp or NetworkInterfaceType.Tunnel
+            || VpnHints.Any(h => description.Contains(h, StringComparison.OrdinalIgnoreCase));
+    }
 
     private void OnChanged(object? sender, EventArgs e) => Refresh();
 
     private void Refresh()
     {
-        var set = new HashSet<IPAddress>();
+        var wifi = new HashSet<IPAddress>();
+        var vpn = new HashSet<IPAddress>();
         try
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (nic.NetworkInterfaceType != NetworkInterfaceType.Wireless80211 || nic.OperationalStatus != OperationalStatus.Up)
+                if (nic.OperationalStatus != OperationalStatus.Up)
+                    continue;
+                var target = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? wifi
+                    : IsVpnAdapter(nic.NetworkInterfaceType, nic.Description) ? vpn
+                    : null;
+                if (target is null)
                     continue;
                 foreach (var a in nic.GetIPProperties().UnicastAddresses)
-                    set.Add(AddressRules.Normalize(a.Address));
+                    target.Add(AddressRules.Normalize(a.Address));
             }
         }
         catch (NetworkInformationException)
         {
         }
-        _addresses = set;
+        // Wi-Fi yoksa VPN kablo üzerinden çalışıyordur: sayılmaz.
+        VpnActive = wifi.Count > 0 && vpn.Count > 0;
+        if (VpnActive)
+            wifi.UnionWith(vpn);
+        _addresses = wifi;
     }
 }
