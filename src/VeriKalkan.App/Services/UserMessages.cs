@@ -9,14 +9,40 @@ public sealed class UserMessages(IContentDialogService dialogs)
 {
     public async Task ShowAsync(string title, string text)
     {
+        BringWindowToFront();
         await dialogs.ShowAsync(
             new ContentDialog { Title = title, Content = text, CloseButtonText = Strings.Ok },
             CancellationToken.None);
     }
 
+    /// <summary>İki seçenek ve "Vazgeç" sunar.</summary>
+    public async Task<ContentDialogResult> ChooseAsync(string title, string text, string primary, string secondary)
+    {
+        BringWindowToFront();
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = text,
+            PrimaryButtonText = primary,
+            PrimaryButtonAppearance = ControlAppearance.Primary,
+            SecondaryButtonText = secondary,
+            CloseButtonText = Strings.Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await dialogs.ShowAsync(dialog, CancellationToken.None);
+    }
+
+    /// <summary>Pencere tepsideyse mesaj görünsün diye öne getirir.</summary>
+    private static void BringWindowToFront()
+    {
+        if (System.Windows.Application.Current?.MainWindow is Views.MainWindow { IsVisible: false } window)
+            window.BringToFront();
+    }
+
     /// <summary>Tehlikeli bir işlem için onay ister (kırmızı düğme).</summary>
     public async Task<bool> ConfirmAsync(string title, string text, string confirmText)
     {
+        BringWindowToFront();
         var dialog = new ContentDialog
         {
             Title = title,

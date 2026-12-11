@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Windows;
 using VeriKalkan.App.Services;
+using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
+using VeriKalkan.Core.Startup;
 using VeriKalkan.Core.Storage;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
@@ -18,6 +21,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IContentDialogService _dialogs;
     private readonly ProtectionManager _protection;
     private readonly UserMessages _messages;
+    private readonly HotspotAutomation _automation;
+    private readonly IMeteredSetting _metered;
+    private readonly IStartupTask _startup;
     private bool _loading;
 
     public SettingsViewModel(
@@ -25,14 +31,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         AppThemeService theme,
         IContentDialogService dialogs,
         ProtectionManager protection,
-        UserMessages messages)
+        UserMessages messages,
+        HotspotAutomation automation,
+        IMeteredSetting metered,
+        IStartupTask startup)
     {
         _settings = settings;
         _theme = theme;
         _dialogs = dialogs;
         _protection = protection;
         _messages = messages;
+        _automation = automation;
+        _metered = metered;
+        _startup = startup;
         Load();
+        // Hotspot listesi bildirimden de değişebilir; ağ değişince ölçülü bilgisi yenilenir.
+        _settings.Changed += (_, _) => OnUi(LoadHotspots);
+        _automation.StateChanged += (_, _) => OnUi(RefreshNetwork);
     }
 
     public IReadOnlyList<ThemeOption> ThemeOptions { get; } =
@@ -55,9 +70,58 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
 
-    // Aşama 3'te şu anki ağa uygulanacak.
+    /// <summary>Şu anki Wi-Fi ağı Windows'ta ölçülü mü.</summary>
     [ObservableProperty]
     public partial bool IsMetered { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNetwork { get; set; }
+
+    [ObservableProperty]
+    public partial string MeteredHint { get; set; } = Strings.MeteredConnectionHint;
+
+    private void RefreshNetwork()
+    {
+        var name = _automation.Network.Name;
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            HasNetwork = name is not null;
+            IsMetered = _automation.Network.IsMetered;
+            MeteredHint = name is null ? Strings.NotOnWifi : $"{name} · {Strings.MeteredConnectionHint}";
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    partial void OnIsMeteredChanged(bool value)
+    {
+        if (_loading || _automation.Network.Name is not { } name)
+            return;
+        _ = SetMeteredAsync(name, value);
+    }
+
+    private async Task SetMeteredAsync(string name, bool value)
+    {
+        bool ok;
+        try
+        {
+            ok = await _metered.SetAsync(name, value);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            ok = false;
+        }
+        if (!ok)
+        {
+            RefreshNetwork();
+            await _messages.ShowAsync(Strings.ErrorTitle, Strings.MeteredFailed);
+        }
+    }
 
     partial void OnSelectedThemeChanged(ThemeChoice value)
     {
@@ -79,23 +143,67 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (_loading)
             return;
-        // Görev Zamanlayıcı kaydı Aşama 3'te eklenecek.
-        _settings.Update(s => s.StartWithWindows = value);
+        _ = ApplyStartupAsync(value);
+    }
+
+    private async Task ApplyStartupAsync(bool value)
+    {
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (value)
+                    _startup.Enable(Environment.ProcessPath!);
+                else
+                    _startup.Disable();
+            });
+            _settings.Update(s => s.StartWithWindows = value);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            _loading = true;
+            StartWithWindows = !value;
+            _loading = false;
+            await _messages.ShowAsync(Strings.ErrorTitle, Strings.StartupFailed);
+        }
     }
 
     [RelayCommand]
-    private void AddCurrentNetwork()
+    private async Task AddCurrentNetwork()
     {
-        // Aşama 3'te bağlı Wi-Fi adı okunacak.
+        var network = _automation.Network;
+        if (network.Name is not { } name)
+        {
+            await _messages.ShowAsync(
+                network.NameHidden ? Strings.NetworkNameHiddenTitle : Strings.AddCurrentNetwork,
+                network.NameHidden ? Strings.NetworkNameHiddenText : Strings.NotOnWifi);
+            return;
+        }
+        _settings.Update(s =>
+        {
+            if (!s.IsHotspot(name))
+                s.HotspotNetworks.Add(name);
+            s.IgnoredNetworks.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        });
     }
 
     [RelayCommand]
-    private void RemoveNetwork(string name)
-    {
+    private void RemoveNetwork(string name) =>
         _settings.Update(s => s.HotspotNetworks.RemoveAll(n => n == name));
-        HotspotNetworks.Remove(name);
+
+    private void LoadHotspots()
+    {
+        var list = _settings.Current.HotspotNetworks;
+        if (list.SequenceEqual(HotspotNetworks))
+            return;
+        HotspotNetworks.Clear();
+        foreach (var n in list)
+            HotspotNetworks.Add(n);
         OnPropertyChanged(nameof(HasNoHotspots));
     }
+
+    private static void OnUi(Action action) => Application.Current?.Dispatcher.BeginInvoke(action);
 
     [RelayCommand]
     private async Task ResetAllAsync()
@@ -126,6 +234,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         IconLoader.ClearCache();
+        try
+        {
+            await Task.Run(_startup.Disable);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+        }
         _settings.Reset();
         Load();
         _theme.Apply(SelectedTheme);
@@ -133,6 +249,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         await _dialogs.ShowAsync(
             new ContentDialog { Title = Strings.ResetDoneTitle, Content = Strings.ResetDoneText, CloseButtonText = Strings.Ok },
             CancellationToken.None);
+    }
+
+    /// <summary>Gerçek durum Görev Zamanlayıcı'dadır (kullanıcı görevi elle silmiş olabilir).</summary>
+    private bool StartupEnabled()
+    {
+        try
+        {
+            return _startup.IsEnabled();
+        }
+        catch (Exception)
+        {
+            return _settings.Current.StartWithWindows;
+        }
     }
 
     private void Load()
@@ -143,11 +272,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             var s = _settings.Current;
             SelectedTheme = s.Theme;
             MonthlyQuotaGb = s.MonthlyQuotaGb;
-            StartWithWindows = s.StartWithWindows;
-            HotspotNetworks.Clear();
-            foreach (var n in s.HotspotNetworks)
-                HotspotNetworks.Add(n);
-            OnPropertyChanged(nameof(HasNoHotspots));
+            StartWithWindows = StartupEnabled();
+            LoadHotspots();
+            RefreshNetwork();
         }
         finally
         {

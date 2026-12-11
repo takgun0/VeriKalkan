@@ -100,4 +100,38 @@ public static class Strings
     public const string ResetDoneTitle = "Sıfırlandı";
     public const string ResetDoneText = "VeriKalkan ilk kurulduğu haline döndü.";
     public const string Ok = "Tamam";
+    public const string NotOnWifi = "Şu an bir Wi-Fi ağına bağlı değilsin.";
+    public const string NetworkNameHiddenTitle = "Wi-Fi adı okunamıyor";
+    public const string NetworkNameHiddenText = "Hotspot ağını tanıyabilmem için Windows'ta konum iznini açman gerekiyor.";
+    public const string OpenLocationSettings = "Konum ayarlarını aç";
+    public const string NetworkNameHidden = "Adı okunamıyor";
+    public const string MeteredFailed = "Bu ağın ayarı değiştirilemedi. Uygulamayı kapatıp tekrar aç.";
+    public const string StartupFailed = "Windows ile başlatma ayarlanamadı. Uygulamayı kapatıp tekrar aç.";
+
+    // Tepsi
+    public const string TrayToolTipOn = "VeriKalkan · Tasarruf Modu açık";
+    public const string TrayToolTipOff = "VeriKalkan · Tasarruf Modu kapalı";
+    public const string TrayOpenWindow = "Pencereyi aç";
+    public const string TrayExit = "Çıkış";
+    public const string TrayHintTitle = "VeriKalkan arka planda çalışıyor";
+    public const string TrayHintText = "Pencereyi kapatsan da seni korumaya devam eder. Saatin yanındaki simgeden açabilirsin.";
+    public const string ExitConfirmTitle = "Koruma açık kalsın mı?";
+    public const string ExitConfirmText = "Tasarruf Modu açık. Açık kalırsa VeriKalkan kapalıyken de sadece izin verdiğin uygulamalar internete çıkabilir.";
+    public const string ExitKeepOn = "Açık kalsın";
+    public const string ExitTurnOff = "Kapat ve çık";
+
+    // Bildirimler
+    public const string AutoEnabledTitle = "Hotspot ağına bağlandın";
+    public const string AutoEnabledTextFormat = "{0} ağında Tasarruf Modu açıldı. Sadece izin verdiğin uygulamalar internete çıkabilir.";
+    public const string AutoDisabledTitle = "Hotspot ağından ayrıldın";
+    public const string AutoDisabledText = "Tasarruf Modu kapandı. Tüm uygulamalar internete çıkabilir.";
+    public const string SuggestHotspotTitleFormat = "{0} bir hotspot gibi görünüyor";
+    public const string SuggestHotspotText = "Hotspot ağlarına ekleyeyim mi? Bu ağa bağlanınca Tasarruf Modu kendiliğinden açılır.";
+    public const string SuggestHotspotYes = "Evet, ekle";
+    public const string SuggestHotspotNo = "Hayır";
+    public const string BackgroundAlertTitleFormat = "{0} arka planda {1} harcadı";
+    public const string BackgroundAlertText = "Penceresi açık değil ama hotspot'ta veri harcamaya devam ediyor.";
+    public const string BlockedDoneFormat = "{0} artık internete çıkamıyor.";
+    public const string ClosedDoneFormat = "{0} kapatıldı.";
+    public const string DismissNotification = "Bildirimi kapat";
 }

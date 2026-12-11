@@ -7,7 +7,9 @@ using VeriKalkan.App.Views;
 using VeriKalkan.App.Views.Pages;
 using VeriKalkan.Core.Apps;
 using VeriKalkan.Core.Firewall;
+using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
+using VeriKalkan.Core.Startup;
 using VeriKalkan.Core.Storage;
 using VeriKalkan.Core.Usage;
 using Wpf.Ui;
@@ -18,6 +20,8 @@ public partial class App : Application
 {
     private IHost? _host;
     private SingleInstance? _singleInstance;
+    private bool _exiting;
+    private bool _trayHintShown;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -52,11 +56,78 @@ public partial class App : Application
         theme.Apply(services.GetRequiredService<SettingsStore>().Current.Theme);
 
         MainWindow = window;
-        window.Show();
+        // Pencere kapatılınca uygulama kapanmaz, tepside çalışmaya devam eder.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        window.Closing += (_, args) =>
+        {
+            if (_exiting)
+                return;
+            args.Cancel = true;
+            window.Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                services.GetRequiredService<NotificationService>().Show(Strings.TrayHintTitle, Strings.TrayHintText);
+            }
+        };
+
+        // Windows ile başlatıldıysa pencere açılmaz, tepside beklenir.
+        if (!e.Args.Contains(ScheduledStartupTask.TrayArgument))
+            window.Show();
+
+        var notifications = services.GetRequiredService<NotificationService>();
+        notifications.OnBodyClick = window.BringToFront;
+        var tray = services.GetRequiredService<TrayService>();
+        tray.OpenRequested += (_, _) => window.BringToFront();
+        tray.ExitRequested += async (_, _) => await ExitAsync(services);
+        tray.Start();
 
         _singleInstance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
         StartUsageMonitor(services);
-        _ = RecoverAndWatchAsync(services);
+        _ = StartProtectionAsync(services);
+    }
+
+    /// <summary>Tepsideki "Çıkış". Mod açıksa koruma açık mı kalsın diye sorar.</summary>
+    private async Task ExitAsync(IServiceProvider services)
+    {
+        var protection = services.GetRequiredService<ProtectionManager>();
+        if (protection.IsOn)
+        {
+            var messages = services.GetRequiredService<UserMessages>();
+            var choice = await messages.ChooseAsync(Strings.ExitConfirmTitle, Strings.ExitConfirmText, Strings.ExitKeepOn, Strings.ExitTurnOff);
+            if (choice == Wpf.Ui.Controls.ContentDialogResult.None)
+                return;
+            if (choice == Wpf.Ui.Controls.ContentDialogResult.Secondary)
+            {
+                try
+                {
+                    await protection.DisableAsync();
+                }
+                catch (Exception ex)
+                {
+                    await messages.ShowErrorAsync(ex);
+                    return;
+                }
+            }
+        }
+
+        _exiting = true;
+        Shutdown();
+    }
+
+    /// <summary>Kurtarma bittikten sonra hotspot otomasyonu başlar (yarım kalmış durumla çakışmasın).</summary>
+    private async Task StartProtectionAsync(IServiceProvider services)
+    {
+        await RecoverAndWatchAsync(services);
+        try
+        {
+            services.GetRequiredService<EventNotifier>().Start();
+            services.GetRequiredService<HotspotAutomation>().Start();
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+        }
     }
 
     /// <summary>
@@ -81,6 +152,11 @@ public partial class App : Application
             await messages.ShowErrorAsync(ex);
         }
 
+        StartSyncTimer(protection);
+    }
+
+    private static void StartSyncTimer(ProtectionManager protection)
+    {
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
         timer.Tick += async (_, _) =>
         {
@@ -103,6 +179,7 @@ public partial class App : Application
         try
         {
             services.GetRequiredService<LiveUsageMonitor>().Start();
+            _ = services.GetRequiredService<BackgroundUsageWatcher>();
         }
         catch (Exception ex)
         {
@@ -113,20 +190,9 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // Aşama 4'e kadar (tepsi ikonu gelene kadar) çıkışta Tasarruf Modu kapatılır.
-        // Arka plan iş parçacığında beklenir ki arayüz iş parçacığı kilitlenmesin.
-        if (_host?.Services.GetService<ProtectionManager>() is { IsOn: true } protection)
-        {
-            try
-            {
-                Task.Run(protection.DisableAsync).Wait(TimeSpan.FromSeconds(20));
-            }
-            catch (Exception ex)
-            {
-                ErrorLog.Write(ex);
-            }
-        }
-
+        // Tasarruf Modu burada kapatılmaz: kullanıcı "Açık kalsın" dediyse ya da Windows
+        // kapanıyorsa koruma sürer; bir sonraki açılışta durum kontrol edilir.
+        _host?.Services.GetService<TrayService>()?.Dispose();
         _host?.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         _host?.Dispose();
         _singleInstance?.Dispose();
@@ -171,12 +237,35 @@ public partial class App : Application
         s.AddSingleton<IUsageSource>(_ => new EtwUsageSource());
 #endif
         s.AddSingleton<LiveUsageMonitor>();
+        s.AddSingleton<IWindowedApps, WindowedApps>();
+        s.AddSingleton(sp => new BackgroundUsageWatcher(
+            sp.GetRequiredService<LiveUsageMonitor>(),
+            () => sp.GetRequiredService<HotspotAutomation>().IsOnHotspot,
+            sp.GetRequiredService<IWindowedApps>()));
+
+        // Ağ, hotspot ve başlangıç
+        s.AddSingleton<INetworkMonitor, WindowsNetworkMonitor>();
+        s.AddSingleton(sp => new HotspotAutomation(
+            sp.GetRequiredService<INetworkMonitor>(),
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<ProtectionManager>()));
+#if FAKE_FIREWALL
+        s.AddSingleton<IMeteredSetting, FakeMeteredSetting>();
+        s.AddSingleton<IStartupTask, FakeStartupTask>();
+#else
+        s.AddSingleton<IMeteredSetting, NetshMeteredSetting>();
+        s.AddSingleton<IStartupTask>(new ScheduledStartupTask());
+#endif
 
         // Arayüz servisleri
         s.AddSingleton<AppThemeService>();
         s.AddSingleton<IContentDialogService, ContentDialogService>();
         s.AddSingleton<UserMessages>();
         s.AddSingleton<AppCatalogService>();
+        s.AddSingleton<AppActions>();
+        s.AddSingleton<NotificationService>();
+        s.AddSingleton<EventNotifier>();
+        s.AddSingleton<TrayService>();
 
         // Pencere ve sayfalar
         s.AddSingleton<MainWindow>();

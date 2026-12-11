@@ -1,7 +1,9 @@
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using VeriKalkan.App.Services;
 using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
 using VeriKalkan.Core.Usage;
@@ -14,14 +16,22 @@ public sealed partial class HomeViewModel : ObservableObject
     private readonly AllowListStore _allowList;
     private readonly SettingsStore _settings;
     private readonly UserMessages _messages;
+    private readonly HotspotAutomation _automation;
     private bool _syncingFromManager;
 
-    public HomeViewModel(ProtectionManager protection, AllowListStore allowList, SettingsStore settings, UserMessages messages)
+    public HomeViewModel(
+        ProtectionManager protection,
+        AllowListStore allowList,
+        SettingsStore settings,
+        UserMessages messages,
+        HotspotAutomation automation)
     {
         _protection = protection;
         _allowList = allowList;
         _settings = settings;
         _messages = messages;
+        _automation = automation;
+        _automation.StateChanged += (_, _) => OnUi(RefreshNetwork);
 
         _protection.Changed += (_, _) => OnUi(SyncFromManager);
         _allowList.Changed += (_, _) => OnUi(() => OnPropertyChanged(nameof(StatusText)));
@@ -29,6 +39,7 @@ public sealed partial class HomeViewModel : ObservableObject
 
         SyncFromManager();
         RefreshQuota();
+        RefreshNetwork();
     }
 
     [ObservableProperty]
@@ -98,12 +109,26 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusText));
     }
 
-    // Aşama 4'te gerçek ağ bilgisiyle dolacak.
     [ObservableProperty]
     public partial string NetworkName { get; set; } = Strings.NotConnected;
 
     [ObservableProperty]
     public partial bool IsHotspot { get; set; }
+
+    /// <summary>Wi-Fi'ye bağlı ama ad okunamıyor: konum izni bağlantısı gösterilir.</summary>
+    [ObservableProperty]
+    public partial bool IsNameHidden { get; set; }
+
+    public void RefreshNetwork()
+    {
+        var network = _automation.Network;
+        IsNameHidden = network.NameHidden;
+        NetworkName = network.Name ?? (network.NameHidden ? Strings.NetworkNameHidden : Strings.NotConnected);
+        IsHotspot = _settings.Current.IsHotspot(network.Name);
+    }
+
+    [RelayCommand]
+    private static Task OpenLocationSettings() => EventNotifier.OpenUri(EventNotifier.LocationSettingsUri);
 
     // Aşama 5'te gerçek veri sayacıyla dolacak.
     [ObservableProperty]

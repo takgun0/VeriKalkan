@@ -79,6 +79,12 @@
                                     Text="{x:Static app:Strings.HotspotBadge}" />
                             </Border>
                         </StackPanel>
+                        <ui:HyperlinkButton
+                            Margin="-12,6,0,0"
+                            Padding="12,4"
+                            Command="{Binding OpenLocationSettingsCommand}"
+                            Content="{x:Static app:Strings.OpenLocationSettings}"
+                            Visibility="{Binding IsNameHidden, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Border>
 

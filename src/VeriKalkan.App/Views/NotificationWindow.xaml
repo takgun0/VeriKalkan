@@ -1,0 +1,89 @@
+<Window
+    x:Class="VeriKalkan.App.Views.NotificationWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:VeriKalkan.App"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="{x:Static app:Strings.AppName}"
+    Width="380"
+    AllowsTransparency="True"
+    Background="Transparent"
+    FontFamily="{StaticResource AppFont}"
+    Opacity="0"
+    ResizeMode="NoResize"
+    ShowActivated="False"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    Topmost="True"
+    WindowStyle="None">
+    <Border
+        x:Name="Root"
+        Margin="12"
+        Padding="18,16"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+        BorderThickness="1"
+        CornerRadius="10"
+        Cursor="Hand">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" Opacity="0.28" ShadowDepth="3" />
+        </Border.Effect>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ui:SymbolIcon
+                x:Name="KindIcon"
+                Grid.RowSpan="2"
+                Margin="0,1,12,0"
+                VerticalAlignment="Top"
+                Filled="True"
+                FontSize="24"
+                Symbol="ShieldCheckmark24" />
+            <TextBlock
+                x:Name="TitleText"
+                Grid.Column="1"
+                FontSize="14"
+                FontWeight="SemiBold"
+                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                TextWrapping="Wrap" />
+            <ui:Button
+                Grid.Column="2"
+                Width="28"
+                Height="28"
+                Margin="8,-6,-8,0"
+                Padding="0"
+                VerticalAlignment="Top"
+                Appearance="Transparent"
+                AutomationProperties.Name="{x:Static app:Strings.DismissNotification}"
+                BorderThickness="0"
+                Click="OnDismiss"
+                Icon="{ui:SymbolIcon Dismiss16}" />
+            <TextBlock
+                x:Name="MessageText"
+                Grid.Row="1"
+                Grid.Column="1"
+                Grid.ColumnSpan="2"
+                Margin="0,4,0,0"
+                FontSize="13"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+            <StackPanel
+                x:Name="Actions"
+                Grid.Row="2"
+                Grid.Column="1"
+                Grid.ColumnSpan="2"
+                Margin="0,14,0,0"
+                Orientation="Horizontal"
+                Visibility="Collapsed" />
+        </Grid>
+    </Border>
+</Window>
