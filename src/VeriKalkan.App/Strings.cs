@@ -126,6 +126,24 @@ public static class Strings
     public const string MeteredFailed = "Bu ağın ayarı değiştirilemedi. Uygulamayı kapatıp tekrar aç.";
     public const string StartupFailed = "Windows ile başlatma ayarlanamadı. Uygulamayı kapatıp tekrar aç.";
 
+    // İlk açılış sihirbazı
+    public const string WizardStepFormat = "Adım {0} / 3";
+    public const string WizardWelcomeTitle = "VeriKalkan'a hoş geldin";
+    public const string WizardWelcomeText = "Bilgisayarın telefonunun hotspot'una bağlıyken arka plandaki programlar (güncellemeler, oyun indirmeleri, bulut eşitleme) haberin olmadan veri harcar. VeriKalkan, Tasarruf Modu açıkken sadece izin verdiğin uygulamaların internete çıkmasına izin verir.";
+    public const string WizardStart = "Başlayalım";
+    public const string WizardHotspotTitle = "Şu anki ağ hotspot mu?";
+    public const string WizardHotspotTextFormat = "Şu an \"{0}\" ağına bağlısın. Bu, telefonunun hotspot'u mu? Öyleyse bu ağa her bağlandığında Tasarruf Modu kendiliğinden açılır.";
+    public const string WizardHotspotNoNetwork = "Şu an bir Wi-Fi ağına bağlı değilsin. Telefonunun hotspot'una bağlanınca Ayarlar'daki \"Şu anki ağı ekle\" düğmesiyle ekleyebilirsin.";
+    public const string WizardHotspotHidden = "Wi-Fi ağının adı okunamıyor. Konum iznini açtıktan sonra Ayarlar'daki \"Şu anki ağı ekle\" düğmesiyle ekleyebilirsin.";
+    public const string WizardHotspotYes = "Evet, bu benim hotspot'um";
+    public const string WizardHotspotNo = "Hayır";
+    public const string WizardContinue = "Devam";
+    public const string WizardBrowsersTitle = "Hangi uygulamalar internete çıkabilsin?";
+    public const string WizardBrowsersText = "Tarayıcıların izinli olarak seçildi. Diğer uygulamalara daha sonra Uygulamalar sayfasından izin verebilirsin.";
+    public const string WizardNoBrowsers = "Bilgisayarında tarayıcı bulunamadı. Uygulamalar sayfasından istediğin uygulamaya izin verebilirsin.";
+    public const string WizardFinish = "Bitir";
+    public const string WizardBack = "Geri";
+
     // Tepsi
     public const string TrayToolTipOn = "VeriKalkan · Tasarruf Modu açık";
     public const string TrayToolTipOff = "VeriKalkan · Tasarruf Modu kapalı";

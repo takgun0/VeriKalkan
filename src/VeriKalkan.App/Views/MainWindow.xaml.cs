@@ -9,9 +9,12 @@ namespace VeriKalkan.App.Views;
 
 public partial class MainWindow : FluentWindow
 {
-    public MainWindow(IServiceProvider services, IContentDialogService dialogs, IFirewallService firewall)
+    public MainWindow(IServiceProvider services, IContentDialogService dialogs, IFirewallService firewall, ViewModels.WizardViewModel wizard)
     {
         InitializeComponent();
+        Wizard.DataContext = wizard;
+        Wizard.Visibility = wizard.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        wizard.Completed += (_, _) => Wizard.Visibility = Visibility.Collapsed;
         WindowBackdropType = AppThemeService.Backdrop;
         if (firewall.IsFake)
         {

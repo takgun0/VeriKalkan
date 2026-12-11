@@ -299,6 +299,7 @@ public partial class App : Application
         s.AddSingleton<HomeViewModel>();
         s.AddSingleton<AppsPage>();
         s.AddSingleton<AppsViewModel>();
+        s.AddSingleton<WizardViewModel>();
         s.AddSingleton<UsagePage>();
         s.AddSingleton<UsageViewModel>();
         s.AddSingleton<SettingsPage>();

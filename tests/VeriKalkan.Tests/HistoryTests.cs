@@ -133,3 +133,19 @@ public class HistoryTests : IDisposable
         Assert.Single(warnings);
     }
 }
+
+public class BrowserTests
+{
+    [Theory]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", true)]
+    [InlineData(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", true)]
+    [InlineData(@"C:\Users\a\AppData\Local\Programs\Opera\launcher.exe", true)]
+    [InlineData(@"C:\Users\a\AppData\Local\Yandex\YandexBrowser\Application\browser.exe", true)]
+    [InlineData(@"C:\Games\Launcher\launcher.exe", false)]
+    [InlineData(@"C:\Program Files (x86)\Steam\steam.exe", false)]
+    public void Tarayicilar_tanınır(string exe, bool expected)
+    {
+        var app = new VeriKalkan.Core.Apps.AppInfo { Id = exe, Name = "x", Kind = VeriKalkan.Core.Apps.AppKind.Desktop, ExePath = exe };
+        Assert.Equal(expected, VeriKalkan.Core.Apps.Browsers.IsBrowser(app));
+    }
+}
