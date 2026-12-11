@@ -36,6 +36,7 @@ public partial class MainWindow : FluentWindow
             {
                 "uygulamalar" => typeof(AppsPage),
                 "ayarlar" => typeof(SettingsPage),
+                "kullanim" => typeof(UsagePage),
                 _ => typeof(HomePage),
             };
         }

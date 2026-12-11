@@ -23,6 +23,7 @@ public static class Strings
     // Menü
     public const string NavHome = "Ana Sayfa";
     public const string NavApps = "Uygulamalar";
+    public const string NavUsage = "Kullanım";
     public const string NavSettings = "Ayarlar";
 
     // Ana Sayfa
@@ -39,7 +40,8 @@ public static class Strings
     public const string UsageOnThisNetwork = "Bu ağda harcanan";
     public const string Today = "Bugün";
     public const string ThisMonth = "Bu ay";
-    public const string QuotaFormat = "{0} kotanın %{1}'i kullanıldı";
+    public const string QuotaFormat = "Hotspot'ta bu ay {0} / {1} · %{2}";
+    public const string QuotaNoHotspots = "Kota, hotspot ağlarında harcananı sayar. Ayarlar'dan hotspot ağını ekle.";
     public const string NoQuota = "Aylık kota belirlemedin. Ayarlar'dan ekleyebilirsin.";
 
     // Uygulamalar
@@ -68,6 +70,22 @@ public static class Strings
     public const string DesktopApp = "Masaüstü uygulaması";
     public const string CustomApp = "Senin eklediğin uygulama";
     public const string AppsLoading = "Uygulamalar aranıyor…";
+
+    // Kullanım
+    public const string UsageTitle = "Kullanım";
+    public const string UsageSubtitle = "Hangi ağda ne kadar veri harcadığını gör. Bir ağa tıklayınca en çok harcayan uygulamalar açılır.";
+    public const string PeriodDay = "Bugün";
+    public const string PeriodWeek = "Bu hafta";
+    public const string PeriodMonth = "Bu ay";
+    public const string SectionNetworks = "Ağlar";
+    public const string NoNetworkUsage = "Bu dönemde hiçbir Wi-Fi ağında veri harcanmadı.";
+    public const string TopAppsOnNetwork = "Bu ağda en çok harcayan uygulamalar";
+    public const string NoAppHistory = "Uygulama bilgisi VeriKalkan açıkken toplanır. Bu dönem için henüz yok.";
+    public const string UsageLoading = "Ağlar okunuyor…";
+
+    // Kota
+    public const string QuotaWarningTitle = "Kotanın %80'ine geldin";
+    public const string QuotaWarningTextFormat = "Hotspot'ta bu ay {0} harcadın. Aylık kotan {1}.";
 
     // Ayarlar
     public const string SettingsTitle = "Ayarlar";

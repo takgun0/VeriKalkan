@@ -1,0 +1,198 @@
+<Page
+    x:Class="VeriKalkan.App.Views.Pages.UsagePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:VeriKalkan.App"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:VeriKalkan.App.ViewModels"
+    x:Name="Root"
+    Title="{x:Static app:Strings.UsageTitle}"
+    d:DataContext="{d:DesignInstance Type=vm:UsageViewModel}"
+    FontFamily="{StaticResource AppFont}"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!--  Oranlı yatay çubuk: Percent 0–100  -->
+        <Style x:Key="UsageBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <StackPanel MaxWidth="820" Margin="32,8,32,32">
+        <TextBlock Style="{StaticResource PageTitle}" Text="{x:Static app:Strings.UsageTitle}" />
+        <TextBlock Style="{StaticResource PageSubtitle}" Text="{x:Static app:Strings.UsageSubtitle}" />
+
+        <!--  Gün / hafta / ay  -->
+        <ItemsControl Margin="0,20,0,0" ItemsSource="{Binding Periods}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:PeriodOption}">
+                    <Button
+                        Margin="0,0,8,0"
+                        Command="{Binding DataContext.SelectPeriodCommand, ElementName=Root}"
+                        CommandParameter="{Binding Value}"
+                        Content="{Binding Label}"
+                        Style="{StaticResource SegmentButton}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static app:Strings.SectionNetworks}" />
+        <TextBlock
+            Margin="0,4"
+            Style="{StaticResource Caption}"
+            Text="{x:Static app:Strings.NoNetworkUsage}"
+            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+
+        <ItemsControl ItemsSource="{Binding Networks}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:NetworkUsageItem}">
+                    <Border Padding="0" Style="{StaticResource RowCard}">
+                        <StackPanel>
+                            <Button
+                                Padding="16,12"
+                                HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{Binding Name}"
+                                Command="{Binding DataContext.ToggleNetworkCommand, ElementName=Root}"
+                                CommandParameter="{Binding}"
+                                Cursor="Hand"
+                                Style="{StaticResource RowButton}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="270" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon
+                                        VerticalAlignment="Center"
+                                        FontSize="20"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Symbol="Wifi124" />
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Margin="12,0"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <TextBlock
+                                            MaxWidth="190"
+                                            VerticalAlignment="Center"
+                                            FontSize="14"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                            Text="{Binding Name}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding Name}" />
+                                        <Border
+                                            Margin="8,0,0,0"
+                                            Style="{StaticResource Pill}"
+                                            Visibility="{Binding IsHotspot, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Foreground="White"
+                                                Text="{x:Static app:Strings.HotspotBadge}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <ProgressBar Grid.Column="2" Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}" />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Text="{Binding BytesText}"
+                                        TextAlignment="Right" />
+                                    <ui:SymbolIcon
+                                        Grid.Column="4"
+                                        Margin="12,0,0,0"
+                                        VerticalAlignment="Center"
+                                        FontSize="14"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                        <ui:SymbolIcon.Style>
+                                            <Style TargetType="ui:SymbolIcon">
+                                                <Setter Property="Symbol" Value="ChevronDown16" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                        <Setter Property="Symbol" Value="ChevronUp16" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:SymbolIcon.Style>
+                                    </ui:SymbolIcon>
+                                </Grid>
+                            </Button>
+
+                            <!--  Bu ağda en çok harcayan uygulamalar  -->
+                            <StackPanel Margin="48,0,16,14" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Margin="0,0,0,8" Style="{StaticResource Caption}" Text="{x:Static app:Strings.TopAppsOnNetwork}" />
+                                <TextBlock
+                                    Style="{StaticResource Caption}"
+                                    Text="{x:Static app:Strings.NoAppHistory}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{Binding HasNoApps, Converter={StaticResource BoolToVisibility}}" />
+                                <ItemsControl ItemsSource="{Binding Apps}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:AppUsageItem}">
+                                            <Grid Margin="0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="172" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="26" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Width="22" Height="22" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                    <ui:SymbolIcon
+                                                        FontSize="18"
+                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                        Symbol="AppGeneric24">
+                                                        <ui:SymbolIcon.Style>
+                                                            <Style TargetType="ui:SymbolIcon">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ui:SymbolIcon.Style>
+                                                    </ui:SymbolIcon>
+                                                </Grid>
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Margin="10,0"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTip="{Binding Name}" />
+                                                <ProgressBar Grid.Column="2" Style="{StaticResource UsageBar}" Value="{Binding Percent, Mode=OneWay}" />
+                                                <TextBlock
+                                                    Grid.Column="3"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                    Text="{Binding BytesText}"
+                                                    TextAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</Page>

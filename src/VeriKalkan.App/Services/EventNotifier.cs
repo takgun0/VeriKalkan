@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using VeriKalkan.App.Views;
+using VeriKalkan.Core.History;
 using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
@@ -13,7 +14,8 @@ public sealed class EventNotifier(
     HotspotAutomation automation,
     BackgroundUsageWatcher watcher,
     SettingsStore settings,
-    AppActions actions)
+    AppActions actions,
+    QuotaWatcher quota)
 {
     public const string LocationSettingsUri = "ms-settings:privacy-location";
 
@@ -21,6 +23,10 @@ public sealed class EventNotifier(
     {
         automation.Notify += (_, e) => OnHotspotEvent(e);
         watcher.Alert += (_, a) => OnBackgroundAlert(a);
+        quota.Warning += (_, q) => notifications.Show(
+            Strings.QuotaWarningTitle,
+            string.Format(Strings.QuotaWarningTextFormat, ByteFormatter.Format(q.Used), ByteFormatter.Format(q.Quota)),
+            warning: true);
     }
 
     private void OnHotspotEvent(HotspotEvent e)

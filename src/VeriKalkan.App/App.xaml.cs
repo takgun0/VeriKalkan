@@ -7,6 +7,7 @@ using VeriKalkan.App.Views;
 using VeriKalkan.App.Views.Pages;
 using VeriKalkan.Core.Apps;
 using VeriKalkan.Core.Firewall;
+using VeriKalkan.Core.History;
 using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Startup;
@@ -123,6 +124,8 @@ public partial class App : Application
         {
             services.GetRequiredService<EventNotifier>().Start();
             services.GetRequiredService<HotspotAutomation>().Start();
+            services.GetRequiredService<NetworkUsageCounter>().Start();
+            services.GetRequiredService<QuotaWatcher>().Start();
         }
         catch (Exception ex)
         {
@@ -141,11 +144,12 @@ public partial class App : Application
         var messages = services.GetRequiredService<UserMessages>();
         try
         {
+            // Mesaj beklenmez: kullanıcı kapatana kadar sayaç ve hotspot otomasyonu durmasın.
             var result = await protection.RecoverAsync();
             if (result == RecoveryResult.RestoredOff)
-                await messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOff);
+                _ = messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOff);
             else if (result == RecoveryResult.ResyncedOn)
-                await messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOn);
+                _ = messages.ShowAsync(Strings.RecoveredTitle, Strings.RecoveredOn);
         }
         catch (Exception ex)
         {
@@ -178,6 +182,7 @@ public partial class App : Application
         _ = services.GetRequiredService<AppCatalogService>().GetAsync();
         try
         {
+            services.GetRequiredService<AppUsageHistory>().Start();
             services.GetRequiredService<LiveUsageMonitor>().Start();
             _ = services.GetRequiredService<BackgroundUsageWatcher>();
         }
@@ -193,6 +198,15 @@ public partial class App : Application
         // Tasarruf Modu burada kapatılmaz: kullanıcı "Açık kalsın" dediyse ya da Windows
         // kapanıyorsa koruma sürer; bir sonraki açılışta durum kontrol edilir.
         _host?.Services.GetService<TrayService>()?.Dispose();
+        // Son dakikanın uygulama kullanımı kaybolmasın.
+        try
+        {
+            _host?.Services.GetService<AppUsageHistory>()?.Flush();
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+        }
         _host?.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         _host?.Dispose();
         _singleInstance?.Dispose();
@@ -249,6 +263,18 @@ public partial class App : Application
             sp.GetRequiredService<INetworkMonitor>(),
             sp.GetRequiredService<SettingsStore>(),
             sp.GetRequiredService<ProtectionManager>()));
+        // Geçmiş: Windows'un ağ ölçümü yalnızca okunur, deneme modunda da gerçek veri kullanılır.
+        s.AddSingleton<INetworkUsageReader, WindowsNetworkUsageReader>();
+        s.AddSingleton(sp => new NetworkUsageCounter(
+            sp.GetRequiredService<JsonStore>(),
+            sp.GetRequiredService<INetworkUsageReader>(),
+            sp.GetRequiredService<INetworkMonitor>(),
+            NetworkUsageCounter.WifiAdapterBytes));
+        s.AddSingleton(sp => new AppUsageHistory(
+            sp.GetRequiredService<JsonStore>(),
+            sp.GetRequiredService<LiveUsageMonitor>(),
+            sp.GetRequiredService<INetworkMonitor>()));
+        s.AddSingleton<QuotaWatcher>();
 #if FAKE_FIREWALL
         s.AddSingleton<IMeteredSetting, FakeMeteredSetting>();
         s.AddSingleton<IStartupTask, FakeStartupTask>();
@@ -273,6 +299,8 @@ public partial class App : Application
         s.AddSingleton<HomeViewModel>();
         s.AddSingleton<AppsPage>();
         s.AddSingleton<AppsViewModel>();
+        s.AddSingleton<UsagePage>();
+        s.AddSingleton<UsageViewModel>();
         s.AddSingleton<SettingsPage>();
         s.AddSingleton<SettingsViewModel>();
 

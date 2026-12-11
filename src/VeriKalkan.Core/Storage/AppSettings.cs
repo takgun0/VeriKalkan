@@ -23,6 +23,9 @@ public sealed class AppSettings
 
     public bool StartWithWindows { get; set; }
 
+    /// <summary>%80 kota uyarısının gösterildiği ay ("yyyy-MM"); ayda bir kez uyarılır.</summary>
+    public string? QuotaWarnedMonth { get; set; }
+
     public bool WizardCompleted { get; set; }
 
     public bool IsHotspot(string? network) =>
@@ -35,6 +38,7 @@ public sealed class AppSettings
         IgnoredNetworks = [.. IgnoredNetworks],
         MonthlyQuotaGb = MonthlyQuotaGb,
         StartWithWindows = StartWithWindows,
+        QuotaWarnedMonth = QuotaWarnedMonth,
         WizardCompleted = WizardCompleted,
     };
 }

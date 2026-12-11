@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VeriKalkan.App.Services;
 using VeriKalkan.Core.Apps;
+using VeriKalkan.Core.History;
 using VeriKalkan.Core.Network;
 using VeriKalkan.Core.Protection;
 using VeriKalkan.Core.Storage;
@@ -17,6 +18,8 @@ public sealed partial class HomeViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly UserMessages _messages;
     private readonly HotspotAutomation _automation;
+    private readonly NetworkUsageCounter _counter;
+    private readonly QuotaWatcher _quota;
     private bool _syncingFromManager;
 
     public HomeViewModel(
@@ -24,21 +27,25 @@ public sealed partial class HomeViewModel : ObservableObject
         AllowListStore allowList,
         SettingsStore settings,
         UserMessages messages,
-        HotspotAutomation automation)
+        HotspotAutomation automation,
+        NetworkUsageCounter counter,
+        QuotaWatcher quota)
     {
         _protection = protection;
         _allowList = allowList;
         _settings = settings;
         _messages = messages;
         _automation = automation;
+        _counter = counter;
+        _quota = quota;
+        _counter.Changed += (_, _) => OnUi(RefreshUsage);
         _automation.StateChanged += (_, _) => OnUi(RefreshNetwork);
 
         _protection.Changed += (_, _) => OnUi(SyncFromManager);
         _allowList.Changed += (_, _) => OnUi(() => OnPropertyChanged(nameof(StatusText)));
-        _settings.Changed += (_, _) => OnUi(RefreshQuota);
+        _settings.Changed += (_, _) => OnUi(RefreshUsage);
 
         SyncFromManager();
-        RefreshQuota();
         RefreshNetwork();
     }
 
@@ -125,12 +132,12 @@ public sealed partial class HomeViewModel : ObservableObject
         IsNameHidden = network.NameHidden;
         NetworkName = network.Name ?? (network.NameHidden ? Strings.NetworkNameHidden : Strings.NotConnected);
         IsHotspot = _settings.Current.IsHotspot(network.Name);
+        RefreshUsage();
     }
 
     [RelayCommand]
     private static Task OpenLocationSettings() => EventNotifier.OpenUri(EventNotifier.LocationSettingsUri);
 
-    // Aşama 5'te gerçek veri sayacıyla dolacak.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TodayText))]
     public partial long TodayBytes { get; set; }
@@ -152,22 +159,34 @@ public sealed partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial string QuotaText { get; set; } = string.Empty;
 
-    partial void OnMonthBytesChanged(long value) => RefreshQuota();
-
-    private void RefreshQuota()
+    /// <summary>Bağlı ağın bugünkü ve bu ayki kullanımı; kota hotspot ağlarının bu ayki toplamına uygulanır.</summary>
+    private void RefreshUsage()
     {
-        var quotaGb = _settings.Current.MonthlyQuotaGb;
-        HasQuota = quotaGb > 0;
-        if (!HasQuota)
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var name = _automation.Network.Name;
+        var (monthFrom, _) = UsageDays.Range(UsagePeriod.Month, today);
+        TodayBytes = name is null ? 0 : _counter.Total(name, today, today);
+        MonthBytes = name is null ? 0 : _counter.Total(name, monthFrom, today);
+
+        var settings = _settings.Current;
+        HasQuota = settings.MonthlyQuotaGb > 0 && settings.HotspotNetworks.Count > 0;
+        if (settings.MonthlyQuotaGb <= 0)
         {
             QuotaPercent = 0;
             QuotaText = Strings.NoQuota;
             return;
         }
+        if (settings.HotspotNetworks.Count == 0)
+        {
+            QuotaPercent = 0;
+            QuotaText = Strings.QuotaNoHotspots;
+            return;
+        }
 
-        var quotaBytes = ByteFormatter.FromGigabytes(quotaGb);
-        QuotaPercent = Math.Clamp(MonthBytes * 100.0 / quotaBytes, 0, 100);
-        QuotaText = string.Format(Strings.QuotaFormat, ByteFormatter.Format(quotaBytes), Math.Round(QuotaPercent));
+        var quotaBytes = QuotaWatcher.QuotaBytes(settings.MonthlyQuotaGb);
+        var used = _quota.UsedThisMonth(today);
+        QuotaPercent = Math.Clamp(used * 100.0 / quotaBytes, 0, 100);
+        QuotaText = string.Format(Strings.QuotaFormat, ByteFormatter.Format(used), ByteFormatter.Format(quotaBytes), Math.Round(used * 100.0 / quotaBytes));
     }
 
     private static void OnUi(Action action) => Application.Current?.Dispatcher.BeginInvoke(action);
