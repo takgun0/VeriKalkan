@@ -43,12 +43,11 @@
 
                 <!--  1. Hoş geldin  -->
                 <StackPanel Margin="0,12,0,0" Visibility="{Binding IsWelcome, Converter={StaticResource BoolToVisibility}}">
-                    <ui:SymbolIcon
+                    <Image
+                        Width="56"
+                        Height="56"
                         HorizontalAlignment="Left"
-                        Filled="True"
-                        FontSize="48"
-                        Foreground="{StaticResource SaverOnBrush}"
-                        Symbol="ShieldCheckmark24" />
+                        Source="pack://application:,,,/Assets/VeriKalkan.ico" />
                     <TextBlock Margin="0,16,0,0" Style="{StaticResource WizardTitle}" Text="{x:Static app:Strings.WizardWelcomeTitle}" />
                     <TextBlock Style="{StaticResource WizardText}" Text="{x:Static app:Strings.WizardWelcomeText}" />
                     <ui:Button

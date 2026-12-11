@@ -5,54 +5,89 @@ using System.Windows.Media.Imaging;
 
 namespace VeriKalkan.App.Services;
 
-/// <summary>Tepsi simgesini çizer: mod açıkken yeşil, kapalıyken gri kalkan.</summary>
+/// <summary>
+/// Tepsi simgesi: uygulama simgesinin kendisi (mod açık) ya da gri hali (mod kapalı).
+/// Ekran ölçeğine uygun boyuttaki kare seçilir ki simge bulanık görünmesin.
+/// </summary>
 public static class TrayIconFactory
 {
-    private const int Size = 32;
-
-    // Fluent "ShieldCheckmark" benzeri kalkan ve tik.
-    private static readonly Geometry Shield = Geometry.Parse(
-        "M16,2.5 C12.2,5.3 8.4,6.6 4.5,6.9 L4.5,15 C4.5,22 9.2,26.8 16,29.5 C22.8,26.8 27.5,22 27.5,15 L27.5,6.9 C23.6,6.6 19.8,5.3 16,2.5 Z");
-
-    private static readonly Geometry Check = Geometry.Parse("M10.5,16.2 L14.3,20 L21.8,12.3");
+    private static readonly Uri IconUri = new("pack://application:,,,/Assets/VeriKalkan.ico");
 
     public static System.Drawing.Icon Create(bool on)
     {
-        var color = on ? Color.FromRgb(0x16, 0xA3, 0x4A) : Color.FromRgb(0x8A, 0x8A, 0x8A);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            var fill = new SolidColorBrush(color);
-            dc.DrawGeometry(fill, new Pen(Brushes.White, 1.2), Shield);
-            var pen = new Pen(Brushes.White, 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-            dc.DrawGeometry(null, pen, Check);
-        }
+        var size = (int)Math.Round(16 * DpiScale());
+        var frame = PickFrame(size);
+        var pixels = ToBgra(frame, size);
+        if (!on)
+            Desaturate(pixels);
 
-        var bitmap = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
+        var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var png = new MemoryStream();
         encoder.Save(png);
-        return new System.Drawing.Icon(new MemoryStream(WrapPngInIco(png.ToArray())));
+        return new System.Drawing.Icon(new MemoryStream(WrapPngInIco(png.ToArray(), size)));
+    }
+
+    private static double DpiScale()
+    {
+        try
+        {
+            using var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero);
+            return Math.Clamp(g.DpiX / 96.0, 1, 4);
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>İstenen boyuta eşit ya da ondan büyük en küçük kare (yoksa en büyüğü).</summary>
+    private static BitmapSource PickFrame(int size)
+    {
+        var stream = Application.GetResourceStream(IconUri)!.Stream;
+        var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        var frames = decoder.Frames.OrderBy(f => f.PixelWidth).ToList();
+        return frames.FirstOrDefault(f => f.PixelWidth >= size) ?? frames[^1];
+    }
+
+    private static byte[] ToBgra(BitmapSource source, int size)
+    {
+        BitmapSource scaled = source.PixelWidth == size
+            ? source
+            : new TransformedBitmap(source, new ScaleTransform((double)size / source.PixelWidth, (double)size / source.PixelHeight));
+        var converted = new FormatConvertedBitmap(scaled, PixelFormats.Bgra32, null, 0);
+        var pixels = new byte[size * size * 4];
+        converted.CopyPixels(pixels, size * 4, 0);
+        return pixels;
+    }
+
+    /// <summary>Saydamlığı koruyarak griye çevirir.</summary>
+    private static void Desaturate(byte[] bgra)
+    {
+        for (var i = 0; i < bgra.Length; i += 4)
+        {
+            var gray = (byte)Math.Clamp(0.30 * bgra[i + 2] + 0.59 * bgra[i + 1] + 0.11 * bgra[i] + 25, 0, 255);
+            bgra[i] = bgra[i + 1] = bgra[i + 2] = gray;
+        }
     }
 
     /// <summary>PNG'yi tek görüntülü bir ICO dosyasına sarar (Windows Vista'dan beri desteklenir).</summary>
-    private static byte[] WrapPngInIco(byte[] png)
+    private static byte[] WrapPngInIco(byte[] png, int size)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
-        w.Write((short)0); // ayrılmış
-        w.Write((short)1); // simge
-        w.Write((short)1); // görüntü sayısı
-        w.Write((byte)Size);
-        w.Write((byte)Size);
-        w.Write((byte)0); // renk paleti yok
+        w.Write((short)0);
+        w.Write((short)1);
+        w.Write((short)1);
+        w.Write((byte)(size >= 256 ? 0 : size));
+        w.Write((byte)(size >= 256 ? 0 : size));
         w.Write((byte)0);
-        w.Write((short)1); // düzlem
-        w.Write((short)32); // bit derinliği
+        w.Write((byte)0);
+        w.Write((short)1);
+        w.Write((short)32);
         w.Write(png.Length);
-        w.Write(6 + 16); // verinin başladığı yer
+        w.Write(6 + 16);
         w.Write(png);
         w.Flush();
         return ms.ToArray();

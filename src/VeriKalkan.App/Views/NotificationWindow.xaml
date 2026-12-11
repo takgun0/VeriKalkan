@@ -9,6 +9,7 @@
     AllowsTransparency="True"
     Background="Transparent"
     FontFamily="{StaticResource AppFont}"
+    Icon="pack://application:,,,/Assets/VeriKalkan.ico"
     Opacity="0"
     ResizeMode="NoResize"
     ShowActivated="False"

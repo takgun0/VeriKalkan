@@ -6,6 +6,7 @@
     <RootNamespace>VeriKalkan.App</RootNamespace>
     <AssemblyName>VeriKalkan</AssemblyName>
     <AssemblyTitle>VeriKalkan</AssemblyTitle>
+    <ApplicationIcon>Assets\VeriKalkan.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Debug: yönetici istemez, sahte güvenlik duvarı servisiyle çalışır.
@@ -23,6 +24,10 @@
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\VeriKalkan.ico" />
   </ItemGroup>
 
   <ItemGroup>

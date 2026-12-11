@@ -9,6 +9,7 @@
     Title="{x:Static app:Strings.AppName}"
     Width="1040"
     Height="700"
+    Icon="pack://application:,,,/Assets/VeriKalkan.ico"
     MinWidth="900"
     MinHeight="600"
     ExtendsContentIntoTitleBar="True"
@@ -26,7 +27,7 @@
             Grid.Row="0"
             Title="{x:Static app:Strings.AppName}">
             <ui:TitleBar.Icon>
-                <ui:SymbolIcon Foreground="{StaticResource SaverOnBrush}" Symbol="ShieldCheckmark24" Filled="True" />
+                <ui:ImageIcon Width="18" Height="18" Source="pack://application:,,,/Assets/VeriKalkan.ico" />
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
