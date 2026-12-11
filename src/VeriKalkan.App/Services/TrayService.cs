@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using H.NotifyIcon;
@@ -11,8 +11,8 @@ namespace VeriKalkan.App.Services;
 public sealed class TrayService(HomeViewModel home) : IDisposable
 {
     private TaskbarIcon? _icon;
-    private System.Drawing.Icon? _onIcon;
-    private System.Drawing.Icon? _offIcon;
+    private System.Drawing.Icon? _current;
+    private bool? _shownOn;
 
     public event EventHandler? OpenRequested;
 
@@ -20,9 +20,6 @@ public sealed class TrayService(HomeViewModel home) : IDisposable
 
     public void Start()
     {
-        _onIcon = TrayIconFactory.Create(on: true);
-        _offIcon = TrayIconFactory.Create(on: false);
-
         var toggle = new MenuItem { Header = Strings.SaverMode, IsCheckable = true };
         toggle.SetBinding(MenuItem.IsCheckedProperty, new Binding(nameof(HomeViewModel.IsProtectionOn)) { Mode = BindingMode.TwoWay });
         toggle.SetBinding(UIElement.IsEnabledProperty, new Binding(nameof(HomeViewModel.CanToggle)));
@@ -59,14 +56,22 @@ public sealed class TrayService(HomeViewModel home) : IDisposable
         if (_icon is null)
             return;
         var on = home.IsProtectionOn;
-        _icon.Icon = on ? _onIcon : _offIcon;
+        if (_shownOn != on)
+        {
+            // Her seferinde yeni simge: H.NotifyIcon eskisini değiştirirken elden çıkarıyor,
+            // önbellekteki simgeyi yeniden vermek "disposed" hatasına yol açıyordu.
+            var previous = _current;
+            _current = TrayIconFactory.Create(on);
+            _icon.Icon = _current;
+            _shownOn = on;
+            previous?.Dispose();
+        }
         _icon.ToolTipText = on ? Strings.TrayToolTipOn : Strings.TrayToolTipOff;
     }
 
     public void Dispose()
     {
         _icon?.Dispose();
-        _onIcon?.Dispose();
-        _offIcon?.Dispose();
+        _current?.Dispose();
     }
 }
