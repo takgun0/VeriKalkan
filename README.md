@@ -28,6 +28,13 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
 - Yönetici hesabı. Uygulama açılırken yönetici izni ister, çünkü Windows Güvenlik Duvarı ayarlarını değiştirir.
 - Windows Güvenlik Duvarı açık olmalı. Başka bir güvenlik programı güvenlik duvarını devraldıysa Tasarruf Modu açılamaz.
 
+### Hazır dosyayla (önerilen)
+
+1. [Releases sayfasından](https://github.com/takgun0/VeriKalkan/releases/latest) `VeriKalkan.exe` dosyasını indir. Tek dosyadır, kurulum gerektirmez, .NET kurulu olması gerekmez.
+2. Dosyayı kalıcı bir klasöre koy, örneğin `C:\Programlar\VeriKalkan`. Windows ile başlatmayı açtıktan sonra dosyayı taşırsan bu ayarı kapatıp yeniden açman gerekir.
+3. Dosyayı çift tıklayarak aç ve yönetici iznini onayla.
+4. Windows "Bilgisayarınız korundu" ya da "bilinmeyen yayımcı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de. Uygulama dijital olarak imzalı olmadığı için bu uyarı çıkar.
+
 ### Kaynaktan derleme
 
 1. [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)'yı kur.
@@ -46,8 +53,7 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
 
    Komut `publish\VeriKalkan.exe` dosyasını (yaklaşık 80 MB) üretir. Bu dosya .NET kurulu olmayan bilgisayarlarda da çalışır.
 
-4. `VeriKalkan.exe` dosyasını kalıcı bir klasöre koy, örneğin `C:\Programlar\VeriKalkan`. Windows ile başlatmayı açtıktan sonra dosyayı taşırsan bu ayarı kapatıp yeniden açman gerekir.
-5. Dosyayı çift tıklayarak aç ve yönetici iznini onayla. Windows "bilinmeyen yayımcı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de; uygulama imzalı değil.
+4. Bu dosyayı yukarıdaki "Hazır dosyayla" adımlarındaki gibi kalıcı bir klasöre koyup çalıştır.
 
 ## Kullanım kılavuzu
 
