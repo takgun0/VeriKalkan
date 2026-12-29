@@ -51,7 +51,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ProtectionManager _protection;
     private readonly UserMessages _messages;
     private readonly HotspotAutomation _automation;
-    private readonly IMeteredSetting _metered;
     private readonly IStartupTask _startup;
     private readonly INetworkMonitor _network;
     private readonly MeteredSaver _meteredSaver;
@@ -64,7 +63,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         ProtectionManager protection,
         UserMessages messages,
         HotspotAutomation automation,
-        IMeteredSetting metered,
         IStartupTask startup,
         INetworkMonitor network,
         MeteredSaver meteredSaver)
@@ -77,7 +75,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         _protection = protection;
         _messages = messages;
         _automation = automation;
-        _metered = metered;
         _startup = startup;
         Load();
         // Hotspot listesi bildirimden de değişebilir; ağ değişince ölçülü bilgisi yenilenir.
@@ -142,9 +139,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         bool ok;
         try
         {
-            // Elle verilen karar geçerli: Tasarruf Modu kapanınca bu ağa dokunulmaz.
-            _meteredSaver.UserChanged(name);
-            ok = await _metered.SetAsync(name, value);
+            // Elle verilen karar geçerli kalır: VeriKalkan bu ağa bir daha kendiliğinden dokunmaz.
+            ok = await Task.Run(() => _meteredSaver.SetByUserAsync(name, value));
         }
         catch (Exception ex)
         {

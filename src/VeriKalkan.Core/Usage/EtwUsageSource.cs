@@ -1,7 +1,6 @@
-using System.Collections.Concurrent;
-using System.Net;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.Tracing;
-using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 
 namespace VeriKalkan.Core.Usage;
@@ -12,6 +11,9 @@ namespace VeriKalkan.Core.Usage;
 /// Ayrıca "Microsoft-Windows-TCPIP" sağlayıcısından yalnızca "bağlantı kurulamadı" olayını alır:
 /// güvenlik duvarı bir bağlantıyı reddettiğinde durum kodu ERİŞİM REDDEDİLDİ olur.
 /// Yönetici yetkisi gerekir.
+///
+/// İndirme sırasında her paket için olay gelir; bu yüzden olaylar kütüphanenin genel (yavaş ve bellek
+/// harcayan) çözümleyicisiyle değil, doğrudan ham baytlardan okunur.
 /// </summary>
 public sealed class EtwUsageSource : IUsageSource
 {
@@ -20,13 +22,17 @@ public sealed class EtwUsageSource : IUsageSource
     private const ulong Ipv4AndIpv6 = 0x10 | 0x20;
     private static readonly Guid TcpIp = new("2F07E2EE-15DB-40F1-90EF-9D7BA282188A");
     private const int TcpConnectTcbFailure = 1034;
-    private const long StatusAccessDenied = 0xC0000022;
+    private const uint StatusAccessDenied = 0xC0000022;
+    private const int BufferSizeMb = 16;
 
     // TCPv4 gönder/al, TCPv6 gönder/al, UDPv4 gönder/al, UDPv6 gönder/al
-    private static readonly HashSet<int> CountedEvents = [10, 11, 26, 27, 42, 43, 58, 59];
+    private static readonly int[] CountedEvents = [10, 11, 26, 27, 42, 43, 58, 59];
 
-    private readonly ConcurrentDictionary<int, long> _bytes = new();
-    private readonly ConcurrentDictionary<int, byte> _blocked = new();
+    private static readonly Dictionary<int, long> Nothing = [];
+
+    private readonly object _gate = new();
+    private Dictionary<int, long> _bytes = [];
+    private HashSet<int> _blocked = [];
     private readonly WifiAddresses _local = new();
     private readonly string _sessionName;
     private TraceEventSession? _session;
@@ -51,14 +57,14 @@ public sealed class EtwUsageSource : IUsageSource
     public void Start()
     {
         // Aynı adlı eski bir oturum (ör. çökme sonrası) varsa durdurulup yeniden açılır.
-        _session = new TraceEventSession(_sessionName) { StopOnDispose = true };
-        _session.EnableProvider(KernelNetwork, TraceEventLevel.Informational, Ipv4AndIpv6);
-        // TCPIP çok olay üretir; Windows tarafında yalnızca tek bir olaya süzülür.
+        _session = new TraceEventSession(_sessionName) { StopOnDispose = true, BufferSizeMB = BufferSizeMb };
+        // Windows tarafında yalnızca gereken olaylara süzülür.
+        _session.EnableProvider(KernelNetwork, TraceEventLevel.Informational, Ipv4AndIpv6,
+            new TraceEventProviderOptions { EventIDsToEnable = CountedEvents });
         _session.EnableProvider(TcpIp, TraceEventLevel.Verbose, ulong.MaxValue,
             new TraceEventProviderOptions { EventIDsToEnable = [TcpConnectTcbFailure] });
 
-        var parser = new RegisteredTraceEventParser(_session.Source);
-        parser.All += OnEvent;
+        _session.Source.AllEvents += OnEvent;
 
         _thread = new Thread(() =>
         {
@@ -80,24 +86,26 @@ public sealed class EtwUsageSource : IUsageSource
 
     public IReadOnlyDictionary<int, long> Drain()
     {
-        var result = new Dictionary<int, long>();
-        foreach (var pid in _bytes.Keys)
+        lock (_gate)
         {
-            if (_bytes.TryRemove(pid, out var bytes) && bytes > 0)
-                result[pid] = bytes;
+            if (_bytes.Count == 0)
+                return Nothing;
+            var result = _bytes;
+            _bytes = [];
+            return result;
         }
-        return result;
     }
 
     public IReadOnlyCollection<int> DrainBlockedAttempts()
     {
-        var result = new List<int>();
-        foreach (var pid in _blocked.Keys)
+        lock (_gate)
         {
-            if (_blocked.TryRemove(pid, out _))
-                result.Add(pid);
+            if (_blocked.Count == 0)
+                return [];
+            var result = _blocked;
+            _blocked = [];
+            return result;
         }
-        return result;
     }
 
     public void Dispose()
@@ -108,82 +116,102 @@ public sealed class EtwUsageSource : IUsageSource
         _local.Dispose();
     }
 
-    private void OnEvent(TraceEvent e)
+    private unsafe void OnEvent(TraceEvent e)
     {
-        if (e.ProviderGuid == TcpIp)
+        var data = new ReadOnlySpan<byte>((void*)e.DataStart, e.EventDataLength);
+        if (e.ProviderGuid == KernelNetwork)
         {
-            OnConnectFailure(e);
-            return;
+            if (!_local.IsEmpty
+                && TryDecodeTransfer((int)e.ID, data, out var t)
+                && t.Size > 0
+                && Counts(t.Source, t.Destination))
+            {
+                lock (_gate)
+                    CollectionsMarshal.GetValueRefOrAddDefault(_bytes, t.Pid, out _) += t.Size;
+            }
         }
-        if (!CountedEvents.Contains((int)e.ID))
-            return;
-        try
+        else if (e.ProviderGuid == TcpIp
+            && (int)e.ID == TcpConnectTcbFailure
+            && TryDecodeRefusedConnect(data, out var pid, out var remote)
+            && pid > 4
+            && remote.IsInternet)
         {
-            var source = ToAddress(e.PayloadByName("saddr"));
-            var dest = ToAddress(e.PayloadByName("daddr"));
-            if (source is null || dest is null || !Counts(source, dest))
-                return;
-
-            var pid = Convert.ToInt32(e.PayloadByName("PID"));
-            var size = Convert.ToInt64(e.PayloadByName("size"));
-            if (size > 0)
-                _bytes.AddOrUpdate(pid, size, (_, total) => total + size);
-        }
-        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
-        {
+            lock (_gate)
+                _blocked.Add(pid);
         }
     }
 
-    private void OnConnectFailure(TraceEvent e)
+    internal readonly record struct Transfer(int Pid, long Size, RawAddress Source, RawAddress Destination);
+
+    /// <summary>Olay düzeni: PID (4), boyut (4), hedef adres, kaynak adres (4 ya da 16 bayt), portlar…</summary>
+    internal static bool TryDecodeTransfer(int id, ReadOnlySpan<byte> data, out Transfer transfer)
     {
-        if ((int)e.ID != TcpConnectTcbFailure)
-            return;
-        try
+        var length = id switch
         {
-            if (Convert.ToInt64(e.PayloadByName("Status")) != StatusAccessDenied)
-                return;
-            var remote = FromSockAddr(e.PayloadByName("RemoteAddress") as byte[]);
-            if (remote is null || !AddressRules.IsInternet(remote))
-                return;
-            var pid = Convert.ToInt32(e.PayloadByName("ProcessId"));
-            if (pid > 4)
-                _blocked[pid] = 0;
-        }
-        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+            10 or 11 or 42 or 43 => 4,
+            26 or 27 or 58 or 59 => 16,
+            _ => 0,
+        };
+        if (length == 0 || data.Length < 8 + 2 * length)
         {
+            transfer = default;
+            return false;
         }
+        transfer = new(
+            BinaryPrimitives.ReadInt32LittleEndian(data),
+            BinaryPrimitives.ReadUInt32LittleEndian(data[4..]),
+            Source: RawAddress.From(data.Slice(8 + length, length)),
+            Destination: RawAddress.From(data.Slice(8, length)));
+        return true;
+    }
+
+    /// <summary>
+    /// Olay düzeni: yerel adres uzunluğu (4) + SOCKADDR, uzak adres uzunluğu (4) + SOCKADDR, durum (4), PID (4)…
+    /// Yalnızca güvenlik duvarının reddettiği bağlantılar için true döner.
+    /// </summary>
+    internal static bool TryDecodeRefusedConnect(ReadOnlySpan<byte> data, out int pid, out RawAddress remote)
+    {
+        pid = 0;
+        remote = default;
+        if (!TryReadBlock(ref data, out _) || !TryReadBlock(ref data, out var address) || data.Length < 8)
+            return false;
+        if (BinaryPrimitives.ReadUInt32LittleEndian(data) != StatusAccessDenied || FromSockAddr(address) is not { } parsed)
+            return false;
+        pid = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
+        remote = parsed;
+        return true;
+    }
+
+    private static bool TryReadBlock(ref ReadOnlySpan<byte> data, out ReadOnlySpan<byte> block)
+    {
+        block = default;
+        if (data.Length < 4)
+            return false;
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        if (length > data.Length - 4)
+            return false;
+        block = data.Slice(4, (int)length);
+        data = data[(4 + (int)length)..];
+        return true;
     }
 
     /// <summary>SOCKADDR_IN / SOCKADDR_IN6 ya da çıplak 4/16 baytlık adres.</summary>
-    internal static IPAddress? FromSockAddr(byte[]? data)
+    internal static RawAddress? FromSockAddr(ReadOnlySpan<byte> data)
     {
-        if (data is null)
-            return null;
         if (data.Length == 4)
-            return new IPAddress(data);
+            return RawAddress.From(data);
         // Önce adres ailesine bak: SOCKADDR_IN de 16 bayttır, çıplak IPv6 ile karışmasın.
-        var family = data.Length >= 8 ? BitConverter.ToUInt16(data, 0) : (ushort)0;
+        var family = data.Length >= 8 ? BinaryPrimitives.ReadUInt16LittleEndian(data) : (ushort)0;
         return family switch
         {
-            2 => new IPAddress(data.AsSpan(4, 4)),
-            23 when data.Length >= 24 => new IPAddress(data.AsSpan(8, 16)),
-            _ when data.Length == 16 => new IPAddress(data),
+            2 => RawAddress.From(data.Slice(4, 4)),
+            23 when data.Length >= 24 => RawAddress.From(data.Slice(8, 16)),
+            _ when data.Length == 16 => RawAddress.From(data),
             _ => null,
         };
     }
 
     /// <summary>Uçlardan biri Wi-Fi adresimiz, diğeri internette olmalı (yön fark etmez).</summary>
-    private bool Counts(IPAddress a, IPAddress b) =>
-        (_local.Contains(a) && AddressRules.IsInternet(b)) || (_local.Contains(b) && AddressRules.IsInternet(a));
-
-    internal static IPAddress? ToAddress(object? value) => value switch
-    {
-        IPAddress ip => ip,
-        byte[] { Length: 4 or 16 } bytes => new IPAddress(bytes),
-        uint u => new IPAddress(BitConverter.GetBytes(u)),
-        int i => new IPAddress(BitConverter.GetBytes(i)),
-        long l => new IPAddress(BitConverter.GetBytes((uint)l)),
-        string s when IPAddress.TryParse(s, out var parsed) => parsed,
-        _ => null,
-    };
+    private bool Counts(RawAddress a, RawAddress b) =>
+        (_local.Contains(a) && b.IsInternet) || (_local.Contains(b) && a.IsInternet);
 }

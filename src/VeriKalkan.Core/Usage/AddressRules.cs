@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
@@ -42,10 +42,6 @@ public static class AddressRules
 
         return false;
     }
-
-    /// <summary>Kapsam kimliği olmadan karşılaştırılabilir hale getirir.</summary>
-    public static IPAddress Normalize(IPAddress address) =>
-        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new IPAddress(address.GetAddressBytes());
 }
 
 /// <summary>
@@ -60,7 +56,7 @@ public sealed class WifiAddresses : IDisposable
 
     private static readonly string[] NotVpn = ["Teredo", "ISATAP", "6to4", "IP-HTTPS", "Loopback"];
 
-    private volatile HashSet<IPAddress> _addresses = [];
+    private volatile HashSet<RawAddress> _addresses = [];
 
     public WifiAddresses()
     {
@@ -71,7 +67,10 @@ public sealed class WifiAddresses : IDisposable
     /// <summary>Şu an bağlı bir VPN bağdaştırıcısı var mı (Wi-Fi açıkken).</summary>
     public bool VpnActive { get; private set; }
 
-    public bool Contains(IPAddress address) => _addresses.Contains(AddressRules.Normalize(address));
+    /// <summary>Wi-Fi bağlı değil: hiçbir trafik sayılmaz.</summary>
+    public bool IsEmpty => _addresses.Count == 0;
+
+    public bool Contains(RawAddress address) => _addresses.Contains(address);
 
     public void Dispose() => NetworkChange.NetworkAddressChanged -= OnChanged;
 
@@ -88,8 +87,8 @@ public sealed class WifiAddresses : IDisposable
 
     private void Refresh()
     {
-        var wifi = new HashSet<IPAddress>();
-        var vpn = new HashSet<IPAddress>();
+        var wifi = new HashSet<RawAddress>();
+        var vpn = new HashSet<RawAddress>();
         try
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
@@ -102,7 +101,7 @@ public sealed class WifiAddresses : IDisposable
                 if (target is null)
                     continue;
                 foreach (var a in nic.GetIPProperties().UnicastAddresses)
-                    target.Add(AddressRules.Normalize(a.Address));
+                    target.Add(RawAddress.From(a.Address));
             }
         }
         catch (NetworkInformationException)

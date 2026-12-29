@@ -3,10 +3,10 @@ using VeriKalkan.Core.Storage;
 namespace VeriKalkan.Core.Network;
 
 /// <summary>
-/// Tasarruf Modu açıkken bağlı Wi-Fi'ı Windows'ta ölçülü yapar; böylece Windows Update ve
-/// Store gibi işler engele takılıp hata vermek yerine kendiliğinden bekler. Mod kapanınca
-/// yalnızca VeriKalkan'ın ölçülü yaptığı ağlar eski haline döner (metered.json'da tutulur;
-/// uygulama çökse bile bir sonraki açılışta geri alınır). Zaten ölçülü olan ağlara dokunulmaz.
+/// Hotspot olarak işaretlenen ağları Windows'ta sürekli, diğer ağları yalnızca Tasarruf Modu açıkken
+/// ölçülü yapar; böylece Windows Update ve Store gibi işler kendiliğinden bekler. Ağ hotspot listesinden
+/// çıkınca (ya da mod kapanınca) yalnızca VeriKalkan'ın değiştirdiği ağlar eski haline döner
+/// (metered.json'da tutulur; uygulama çökse bile bir sonraki açılışta düzeltilir).
 /// </summary>
 public sealed class MeteredSaver
 {
@@ -14,55 +14,80 @@ public sealed class MeteredSaver
 
     private readonly IMeteredSetting _setting;
     private readonly INetworkMonitor _network;
+    private readonly SettingsStore _settings;
     private readonly JsonStore _store;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    // Mod açıkken kullanıcının elle değiştirdiği ağlar: onunla çekişilmez (mod kapanınca unutulur).
-    private readonly HashSet<string> _userChoice = new(StringComparer.OrdinalIgnoreCase);
+    // Bu oturumda ölçülü yapılan profiller: kullanıcı Windows Ayarları'ndan geri alırsa çekişilmez.
+    private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
 
-    public MeteredSaver(IMeteredSetting setting, INetworkMonitor network, JsonStore store)
+    public MeteredSaver(IMeteredSetting setting, INetworkMonitor network, SettingsStore settings, JsonStore store)
     {
         _setting = setting;
         _network = network;
+        _settings = settings;
         _store = store;
     }
 
     /// <summary>Bu ağı şu an VeriKalkan mı ölçülü yaptı ("hotspot mu?" önerisi gösterilmesin diye).</summary>
-    public bool ChangedByUs(string network) =>
-        Load().Networks.Contains(network, StringComparer.OrdinalIgnoreCase);
+    public bool ChangedByUs(string network) => Load().Networks.Any(n => WifiName.Same(n, network));
 
-    /// <summary>Mod açıksa bağlı Wi-Fi'ı ölçülü yapar, kapalıysa değiştirilen ağları geri alır.</summary>
+    /// <summary>Hotspot ağlarını (mod açıksa bağlı ağı da) ölçülü yapar, artık gerekmeyenleri geri alır.</summary>
     public async Task ReconcileAsync(bool modeOn)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             var state = Load();
-            if (modeOn)
+            var settings = _settings.Current;
+            var changed = false;
+
+            if (!modeOn)
             {
-                var current = _network.Current;
-                if (current.Name is not { } name || current.IsMetered || _userChoice.Contains(name)
-                    || state.Networks.Contains(name, StringComparer.OrdinalIgnoreCase))
-                    return;
-                // Önce kayıt, sonra değişiklik: arada çökerse geri alma yine çalışır.
-                state.Networks.Add(name);
-                Save(state);
-                if (!await _setting.SetAsync(name, true).ConfigureAwait(false))
+                // Elle verilen karar hotspot'ta kalıcıdır; diğer ağlarda mod kapanınca unutulur.
+                changed |= state.UserChoices.RemoveAll(n => !settings.IsHotspot(n)) > 0;
+
+                foreach (var profile in state.Networks.Where(n => !settings.IsHotspot(n)).ToList())
                 {
-                    state.Networks.Remove(name);
-                    Save(state);
+                    // Ağ profili silinmiş olabilir; geri alma başarısız olsa da kayıt bırakılmaz.
+                    await _setting.SetAsync(profile, false).ConfigureAwait(false);
+                    state.Networks.Remove(profile);
+                    _applied.Remove(profile);
+                    changed = true;
                 }
-                return;
             }
 
-            _userChoice.Clear();
-            foreach (var name in state.Networks.ToList())
+            IEnumerable<string> wanted = settings.HotspotNetworks;
+            if (modeOn && _network.Current.Name is { } current)
+                wanted = wanted.Append(current);
+
+            foreach (var network in wanted.Where(w => !state.UserChoices.Any(c => WifiName.Same(c, w))))
             {
-                // Ağ profili silinmiş olabilir; geri alma başarısız olsa da kayıt bırakılmaz.
-                await _setting.SetAsync(name, false).ConfigureAwait(false);
-                state.Networks.Remove(name);
+                foreach (var profile in _setting.Find(network).Where(p => !p.IsMetered))
+                {
+                    var recorded = state.Networks.Contains(profile.Name);
+                    if (recorded && _applied.Contains(profile.Name))
+                        continue;
+                    // Önce kayıt, sonra değişiklik: arada çökerse geri alma yine çalışır.
+                    if (!recorded)
+                    {
+                        state.Networks.Add(profile.Name);
+                        Save(state);
+                    }
+                    if (await _setting.SetAsync(profile.Name, true).ConfigureAwait(false))
+                    {
+                        _applied.Add(profile.Name);
+                    }
+                    else
+                    {
+                        state.Networks.Remove(profile.Name);
+                        changed = true;
+                    }
+                }
             }
-            Save(state);
+
+            if (changed)
+                Save(state);
         }
         finally
         {
@@ -70,16 +95,24 @@ public sealed class MeteredSaver
         }
     }
 
-    /// <summary>Kullanıcı bu ağın ölçülü ayarını elle değiştirdi: mod kapanınca dokunulmaz.</summary>
-    public void UserChanged(string network)
+    /// <summary>Kullanıcı bu ağın ölçülü ayarını elle değiştirdi: karar geçerli kalır, geri alınmaz.</summary>
+    /// <returns>Başarılıysa true.</returns>
+    public async Task<bool> SetByUserAsync(string network, bool metered)
     {
-        _gate.Wait();
+        await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            _userChoice.Add(network);
             var state = Load();
-            if (state.Networks.RemoveAll(n => string.Equals(n, network, StringComparison.OrdinalIgnoreCase)) > 0)
-                Save(state);
+            state.Networks.RemoveAll(n => WifiName.Same(n, network));
+            if (!state.UserChoices.Any(n => WifiName.Same(n, network)))
+                state.UserChoices.Add(network);
+            Save(state);
+
+            var profiles = _setting.Find(network);
+            var ok = profiles.Count > 0;
+            foreach (var profile in profiles.Where(p => p.IsMetered != metered))
+                ok &= await _setting.SetAsync(profile.Name, metered).ConfigureAwait(false);
+            return ok;
         }
         finally
         {
@@ -91,7 +124,7 @@ public sealed class MeteredSaver
 
     private void Save(MeteredState state)
     {
-        if (state.Networks.Count == 0)
+        if (state.Networks.Count == 0 && state.UserChoices.Count == 0)
             _store.Delete(StateFile);
         else
             _store.Save(StateFile, state);
@@ -100,6 +133,9 @@ public sealed class MeteredSaver
 
 public sealed class MeteredState
 {
-    /// <summary>VeriKalkan'ın ölçülü yaptığı Wi-Fi ağları.</summary>
+    /// <summary>VeriKalkan'ın ölçülü yaptığı Wi-Fi profilleri (tam adlarıyla).</summary>
     public List<string> Networks { get; set; } = [];
+
+    /// <summary>Ölçülü ayarını kullanıcının elle belirlediği ağlar.</summary>
+    public List<string> UserChoices { get; set; } = [];
 }

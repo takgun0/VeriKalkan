@@ -24,13 +24,13 @@ public sealed class AppUsageData
 public sealed record AppTotal(string Key, string Name, AppInfo? App, long Bytes);
 
 /// <summary>
-/// Anlık ölçümü ağ + gün + uygulama bazında biriktirir ve dakikada bir app-usage.json'a yazar.
+/// Anlık ölçümü ağ + gün + uygulama bazında biriktirir ve 5 dakikada bir (ve çıkışta) app-usage.json'a yazar.
 /// Her ölçüm kendi anına göre güne eklendiği için gece yarısı doğru bölünür. 90 günden eskisi silinir.
 /// </summary>
 public sealed class AppUsageHistory : IDisposable
 {
     private const string FileName = "app-usage";
-    private static readonly TimeSpan FlushEvery = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan FlushEvery = TimeSpan.FromMinutes(5);
 
     private readonly JsonStore _store;
     private readonly LiveUsageMonitor? _monitor;

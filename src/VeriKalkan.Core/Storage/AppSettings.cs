@@ -1,4 +1,6 @@
-﻿namespace VeriKalkan.Core.Storage;
+﻿using VeriKalkan.Core.Network;
+
+namespace VeriKalkan.Core.Storage;
 
 public enum ThemeChoice
 {
@@ -35,15 +37,15 @@ public sealed class AppSettings
     public bool WizardCompleted { get; set; }
 
     public bool IsHotspot(string? network) =>
-        network is not null && HotspotNetworks.Contains(network, StringComparer.OrdinalIgnoreCase);
+        HotspotNetworks.Any(n => WifiName.Same(n, network));
 
     /// <summary>Ağın aylık sınırı (GB); yoksa 0. Büyük/küçük harf fark etmez.</summary>
     public double QuotaFor(string network) =>
-        HotspotQuotasGb.FirstOrDefault(q => string.Equals(q.Key, network, StringComparison.OrdinalIgnoreCase)).Value;
+        HotspotQuotasGb.FirstOrDefault(q => WifiName.Same(q.Key, network)).Value;
 
     public void SetQuota(string network, double gigabytes)
     {
-        foreach (var key in HotspotQuotasGb.Keys.Where(k => string.Equals(k, network, StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (var key in HotspotQuotasGb.Keys.Where(k => WifiName.Same(k, network)).ToList())
             HotspotQuotasGb.Remove(key);
         if (gigabytes > 0)
             HotspotQuotasGb[network] = gigabytes;
@@ -52,7 +54,7 @@ public sealed class AppSettings
     /// <summary>Hotspot listesinden çıkarır; sınırı da silinir.</summary>
     public void RemoveHotspot(string network)
     {
-        HotspotNetworks.RemoveAll(n => string.Equals(n, network, StringComparison.OrdinalIgnoreCase));
+        HotspotNetworks.RemoveAll(n => WifiName.Same(n, network));
         SetQuota(network, 0);
     }
 

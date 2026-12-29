@@ -147,8 +147,8 @@ public class LiveUsageTests
         v6[0] = 23; // AF_INET6
         IPAddress.Parse("2a00:1450:4017:80b::200e").GetAddressBytes().CopyTo(v6, 8);
 
-        Assert.Equal(IPAddress.Parse("93.184.215.14"), EtwUsageSource.FromSockAddr(v4));
-        Assert.Equal(IPAddress.Parse("2a00:1450:4017:80b::200e"), EtwUsageSource.FromSockAddr(v6));
+        Assert.Equal(RawAddress.From(IPAddress.Parse("93.184.215.14")), EtwUsageSource.FromSockAddr(v4));
+        Assert.Equal(RawAddress.From(IPAddress.Parse("2a00:1450:4017:80b::200e")), EtwUsageSource.FromSockAddr(v6));
         Assert.Null(EtwUsageSource.FromSockAddr([1, 2, 3]));
     }
 
@@ -167,20 +167,67 @@ public class LiveUsageTests
     [InlineData("fd00::1", false)]
     [InlineData("::1", false)]
     [InlineData("::ffff:192.168.1.1", false)]
-    public void Internet_adresi_ayrimi(string address, bool expected) =>
+    public void Internet_adresi_ayrimi(string address, bool expected)
+    {
         Assert.Equal(expected, AddressRules.IsInternet(IPAddress.Parse(address)));
+        Assert.Equal(expected, RawAddress.From(IPAddress.Parse(address)).IsInternet);
+    }
 
     [Fact]
-    public void Etw_adres_bicimleri_cozulur()
+    public void Hizli_adres_kurallari_yavas_olanla_ayni_sonucu_verir()
     {
-        var expected = IPAddress.Parse("142.250.187.14");
-        var asUInt = BitConverter.ToUInt32(expected.GetAddressBytes());
+        var random = new Random(7);
+        var bytes = new byte[16];
+        byte[] tops = [0x00, 0x20, 0x2A, 0xFC, 0xFD, 0xFE, 0xFF];
+        for (var i = 0; i < 200_000; i++)
+        {
+            random.NextBytes(bytes);
+            var v4 = new IPAddress(bytes.AsSpan(0, 4));
+            Assert.Equal(AddressRules.IsInternet(v4), RawAddress.From(v4).IsInternet);
+            Assert.Equal(RawAddress.From(v4), RawAddress.From(v4.MapToIPv6()));
 
-        Assert.Equal(expected, EtwUsageSource.ToAddress(asUInt));
-        Assert.Equal(expected, EtwUsageSource.ToAddress((int)asUInt));
-        Assert.Equal(expected, EtwUsageSource.ToAddress("142.250.187.14"));
-        Assert.Equal(expected, EtwUsageSource.ToAddress(expected.GetAddressBytes()));
-        Assert.Null(EtwUsageSource.ToAddress(null));
+            bytes[0] = tops[i % tops.Length];
+            var v6 = new IPAddress(bytes);
+            Assert.Equal(AddressRules.IsInternet(v6), RawAddress.From(v6).IsInternet);
+        }
+        Assert.False(RawAddress.From(IPAddress.IPv6Any).IsInternet);
+    }
+
+    [Theory]
+    [InlineData(11, "142.250.187.14", "192.168.1.20")]
+    [InlineData(59, "2a00:1450:4017:80b::200e", "2a02:ff0::15")]
+    public void Ag_olayi_ham_baytlardan_okunur(int id, string destination, string source)
+    {
+        byte[] data = [.. BitConverter.GetBytes(4321), .. BitConverter.GetBytes(1400),
+            .. IPAddress.Parse(destination).GetAddressBytes(), .. IPAddress.Parse(source).GetAddressBytes(), 1, 187, 200, 10];
+
+        Assert.True(EtwUsageSource.TryDecodeTransfer(id, data, out var t));
+        Assert.Equal((4321, 1400L), (t.Pid, t.Size));
+        Assert.Equal(RawAddress.From(IPAddress.Parse(destination)), t.Destination);
+        Assert.Equal(RawAddress.From(IPAddress.Parse(source)), t.Source);
+
+        Assert.False(EtwUsageSource.TryDecodeTransfer(id, data.AsSpan(0, 12), out _)); // eksik olay
+        Assert.False(EtwUsageSource.TryDecodeTransfer(12, data, out _));                // ilgisiz olay
+    }
+
+    [Theory]
+    [InlineData(0xC0000022, true)]   // güvenlik duvarı reddetti
+    [InlineData(0xC00000B5, false)]  // zaman aşımı
+    public void Yalnizca_reddedilen_baglanti_engelli_sayilir(uint status, bool expected)
+    {
+        var address = new byte[16];
+        address[0] = 2;
+        IPAddress.Parse("93.184.215.14").GetAddressBytes().CopyTo(address, 4);
+        byte[] data = [.. BitConverter.GetBytes(16), .. new byte[16], .. BitConverter.GetBytes(16), .. address,
+            .. BitConverter.GetBytes(status), .. BitConverter.GetBytes(77), .. BitConverter.GetBytes(1)];
+
+        Assert.Equal(expected, EtwUsageSource.TryDecodeRefusedConnect(data, out var pid, out var remote));
+        if (expected)
+        {
+            Assert.Equal(77, pid);
+            Assert.Equal(RawAddress.From(IPAddress.Parse("93.184.215.14")), remote);
+        }
+        Assert.False(EtwUsageSource.TryDecodeRefusedConnect(data.AsSpan(0, 30), out _, out _));
     }
 
     [Fact]

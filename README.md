@@ -16,7 +16,8 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
 - **Arka plan uyarısı:** Hotspot'tayken penceresi açık olmayan bir uygulama 10 dakikada 50 MB'tan fazla harcarsa bildirim gelir: "Steam arka planda 120 MB harcadı". Bildirimde Kapat ve Engelle düğmeleri vardır.
 - **Her ağ için ayrı sayaç:** Her Wi-Fi ağında bugün, bu hafta ve bu ay ne kadar harcandığını gösterir. Bir ağa tıklayınca o ağda en çok harcayan uygulamalar açılır.
 - **Her hotspot için ayrı aylık sınır:** Her hotspot ağına ayrı bir aylık sınır koyabilirsin. Sınırın %80'ine gelince ve sınıra ulaşınca uyarır.
-- **Ölçülü bağlantı:** Tasarruf Modu açıkken bağlı Wi-Fi Windows'ta ölçülü yapılır. Böylece Windows Update ve Store hata vermek yerine kendiliğinden bekler. Mod kapanınca ağ eski haline döner.
+- **Ölçülü bağlantı:** Hotspot olarak işaretlediğin ağlar Windows'ta kendiliğinden ölçülü yapılır; diğer ağlar yalnızca Tasarruf Modu açıkken. Böylece Windows Update ve Store hata vermek yerine kendiliğinden bekler. Ağı hotspot listesinden çıkarınca eski haline döner.
+- **Hafif çalışır:** Tepside beklerken işlemciyi neredeyse hiç kullanmaz.
 - **Tepside çalışır:** Pencereyi kapatınca simge saatin yanında kalır. Simge mod açıkken yeşil, kapalıyken gridir. İstersen Windows ile birlikte başlar.
 - **Güvenli geri dönüş:** Mod kapanınca her şey eski haline döner. Uygulama çökse bile bir sonraki açılışta yarım kalan ayarları düzeltir.
 
@@ -48,10 +49,10 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
 3. Tek dosyalık uygulamayı üret:
 
    ```powershell
-   dotnet publish src/VeriKalkan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+   dotnet publish src/VeriKalkan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
    ```
 
-   Komut `publish\VeriKalkan.exe` dosyasını (yaklaşık 80 MB) üretir. Bu dosya .NET kurulu olmayan bilgisayarlarda da çalışır.
+   Komut `publish\VeriKalkan.exe` dosyasını (yaklaşık 185 MB) üretir. Bu dosya .NET kurulu olmayan bilgisayarlarda da çalışır. `EnableCompressionInSingleFile` dosyayı küçültür ama uygulamanın RAM kullanımını yaklaşık 130 MB artırır; bu yüzden kullanılmaz.
 
 4. Bu dosyayı yukarıdaki "Hazır dosyayla" adımlarındaki gibi kalıcı bir klasöre koyup çalıştır.
 
@@ -93,7 +94,7 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
   - **Başka ağ ekle:** Bilgisayarın daha önce bağlandığı ağlardan birini seç ya da ağın adını yaz. Hotspot'a bağlı olmadan da ekleyebilirsin.
   - **Aylık sınır:** Her ağın yanındaki kutuya GB olarak yaz. 0 sınır yok demektir.
   - **Kaldır:** Ağı listeden çıkarır.
-- **Bu ağı ölçülü bağlantı yap:** Bağlı ağı Windows'ta kalıcı olarak ölçülü yapar. Tasarruf Modu açıkken uygulama bunu zaten kendisi yapar; bu anahtar, mod kapalıyken de ölçülü kalmasını istersen içindir.
+- **Bu ağı ölçülü bağlantı yap:** Hotspot ağların için bu kendiliğinden açılır. Hotspot olmayan bir ağın da hep ölçülü kalmasını istersen buradan aç. Elle verdiğin karar geçerli kalır: hotspot'ta kapatırsan uygulama yeniden açmaz.
 - **Windows ile başlat:** Bilgisayar açılınca VeriKalkan tepside hazır bekler.
 - **Tema:** Sistem, Açık ya da Koyu.
 - **Her şeyi sıfırla:** Tasarruf Modu'nu kapatır, bütün izinleri ve ayarları siler, bilgisayarı VeriKalkan'dan önceki haline döndürür.
@@ -143,7 +144,7 @@ Her şey `%AppData%\VeriKalkan` klasöründe:
 | `protection.json` | Tasarruf Modu'nun durumu ve geri dönmek için gerekenler |
 | `usage.json` | Her ağın günlük kullanımı |
 | `app-usage.json` | Uygulamaların ağ ve gün bazında kullanımı |
-| `metered.json` | Tasarruf Modu açıkken: VeriKalkan'ın ölçülü yaptığı Wi-Fi ağları |
+| `metered.json` | VeriKalkan'ın ölçülü yaptığı Wi-Fi ağları ve elle verdiğin kararlar |
 | `icons\` | Uygulama simgeleri önbelleği |
 | `hata.log` | Beklenmeyen hatalar |
 
@@ -206,7 +207,7 @@ Rename-Item "$env:APPDATA\VeriKalkan\protection.json" protection.json.yedek
 - **Her zaman açık sistem izinleri:** Alan adı çözme (DNS), adres alma (DHCP) ve Ağ Konum Farkındalığı hizmeti. Bunlar olmadan Windows "İnternet yok" der.
 - **Kapanırken:** Eklenen kurallar silinir, kapatılan kurallar geri açılır, eski ayarlar geri yüklenir.
 - **Kuralların grubu:** VeriKalkan'ın eklediği her kural "VeriKalkan" grubundadır.
-- **Ölçülü bağlantı:** Mod açılınca, bağlı Wi-Fi zaten ölçülü değilse `netsh wlan set profileparameter cost=Fixed` ile ölçülü yapılır ve adı `metered.json` dosyasına yazılır. Mod kapanınca yalnızca bu ağlar `cost=Unrestricted` ile geri alınır. Ayarlar'dan elle değiştirdiğin ağlara dokunulmaz.
+- **Ölçülü bağlantı:** Hotspot ağları (mod açıksa bağlı ağ da) zaten ölçülü değilse `netsh wlan set profileparameter cost=Fixed` ile ölçülü yapılır ve adı `metered.json` dosyasına yazılır. Hotspot listesinden çıkınca (diğer ağlarda mod kapanınca) yalnızca bu ağlar `cost=Unrestricted` ile geri alınır. Ayarlar'dan elle değiştirdiğin ağlara dokunulmaz.
 - **Ölçümler:**
   - Anlık uygulama kullanımı Windows'un ağ olay kaydından (ETW) okunur ve yalnızca Wi-Fi bağdaştırıcısından internete giden trafik sayılır.
   - Ağ başına sayaç Windows'un kendi veri kullanım ölçümünden gelir.

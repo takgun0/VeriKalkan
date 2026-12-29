@@ -29,15 +29,17 @@ public sealed class WindowsNetworkUsageReader : INetworkUsageReader
     public IReadOnlyList<string> WifiProfiles() =>
         NetworkInformation.GetConnectionProfiles()
             .Where(p => p.IsWlanConnectionProfile && !string.IsNullOrWhiteSpace(p.ProfileName))
-            .Select(p => p.ProfileName)
+            .Select(p => p.ProfileName.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
     public async Task<IReadOnlyList<DayUsage>> ReadDailyAsync(string profile, DateOnly from, DateOnly to)
     {
-        var connection = NetworkInformation.GetConnectionProfiles()
-            .FirstOrDefault(p => p.IsWlanConnectionProfile && p.ProfileName == profile);
-        if (connection is null)
+        // Adı yalnızca kenar boşluğuyla ayrılan profiller ("Telefonum" ve "Telefonum ") ekranda tek ağdır: toplanır.
+        var connections = NetworkInformation.GetConnectionProfiles()
+            .Where(p => p.IsWlanConnectionProfile && p.ProfileName.Trim() == profile)
+            .ToList();
+        if (connections.Count == 0)
             return [];
         var earliest = DateOnly.FromDateTime(DateTime.Today).AddDays(-MaxDaysBack);
         if (from < earliest)
@@ -50,11 +52,18 @@ public sealed class WindowsNetworkUsageReader : INetworkUsageReader
         var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue));
         if (end > DateTimeOffset.Now)
             end = DateTimeOffset.Now;
-        var usage = await connection.GetNetworkUsageAsync(start, end, DataUsageGranularity.PerDay, AnyState);
-        return usage
-            .Select((u, i) => new DayUsage(from.AddDays(i), (long)(u.BytesSent + u.BytesReceived)))
-            .Where(d => d.Day <= to)
-            .ToList();
+        var totals = new SortedDictionary<DateOnly, long>();
+        foreach (var connection in connections)
+        {
+            var usage = await connection.GetNetworkUsageAsync(start, end, DataUsageGranularity.PerDay, AnyState);
+            for (var i = 0; i < usage.Count; i++)
+            {
+                var day = from.AddDays(i);
+                if (day <= to)
+                    totals[day] = totals.GetValueOrDefault(day) + (long)(usage[i].BytesSent + usage[i].BytesReceived);
+            }
+        }
+        return totals.Select(t => new DayUsage(t.Key, t.Value)).ToList();
     }
 }
 
@@ -62,6 +71,9 @@ public sealed class WindowsNetworkUsageReader : INetworkUsageReader
 public sealed class NetworkUsageData
 {
     public Dictionary<string, Dictionary<string, long>> Networks { get; set; } = [];
+
+    /// <summary>Bütün ağların eksiksiz tarandığı son gün (yyyy-MM-dd); hiç taranmadıysa null.</summary>
+    public string? ScannedThrough { get; set; }
 }
 
 /// <summary>
@@ -72,6 +84,7 @@ public sealed class NetworkUsageCounter : IDisposable
 {
     private const string FileName = "usage";
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ScanPause = TimeSpan.FromMilliseconds(500);
 
     private readonly JsonStore _store;
     private readonly INetworkUsageReader _reader;
@@ -91,6 +104,20 @@ public sealed class NetworkUsageCounter : IDisposable
         _network = network;
         _adapterBytes = adapterBytes;
         _data = store.Load<NetworkUsageData>(FileName);
+        MergeUntrimmedNames();
+    }
+
+    /// <summary>Eski sürüm "Telefonum " adını boşluğuyla kaydediyordu; bağlı ağla eşleşmediği için sayaç 0 görünüyordu.</summary>
+    private void MergeUntrimmedNames()
+    {
+        foreach (var name in _data.Networks.Keys.Where(k => k != k.Trim()).ToList())
+        {
+            _data.Networks.Remove(name, out var days);
+            if (!_data.Networks.TryGetValue(name.Trim(), out var target))
+                _data.Networks[name.Trim()] = target = [];
+            foreach (var (day, bytes) in days!)
+                target[day] = target.GetValueOrDefault(day) + bytes;
+        }
     }
 
     /// <summary>Sayılar değişti. Arka plan iş parçacığından gelir.</summary>
@@ -127,7 +154,11 @@ public sealed class NetworkUsageCounter : IDisposable
         }
     }
 
-    /// <summary>Bilinen tüm Wi-Fi ağlarının son 90 gününü Windows'tan okur (açılışta bir kez).</summary>
+    /// <summary>
+    /// Bilinen tüm Wi-Fi ağlarını Windows'tan okur (açılışta bir kez). Windows her ağ için yaklaşık bir
+    /// saniye çalışır: ilk seferde bütün geçmiş, sonrakilerde yalnızca son taramadan beri geçen günler
+    /// okunur ve işlemci sürekli dolu kalmasın diye ağlar arasında kısa ara verilir.
+    /// </summary>
     public async Task FullScanAsync()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
@@ -143,18 +174,29 @@ public sealed class NetworkUsageCounter : IDisposable
 
         // Önce bağlı ağ: ekranda hemen doğru sayı görünsün.
         var current = _network.Current.Name;
+        var from = UsageDays.Oldest(today);
+        if (UsageDays.TryParse(_data.ScannedThrough ?? string.Empty, out var scanned) && scanned <= today && scanned.AddDays(-1) > from)
+            from = scanned.AddDays(-1);
+        var complete = true;
         foreach (var profile in profiles.OrderBy(p => p == current ? 0 : 1))
         {
             try
             {
-                Merge(profile, await _reader.ReadDailyAsync(profile, UsageDays.Oldest(today), today).ConfigureAwait(false));
+                Merge(profile, await _reader.ReadDailyAsync(profile, from, today).ConfigureAwait(false));
                 if (profile == current)
                     Save();
             }
             catch (Exception)
             {
-                // Tek bir ağın okunamaması diğerlerini durdurmasın.
+                // Tek bir ağın okunamaması diğerlerini durdurmasın; bir sonraki açılışta yine denenir.
+                complete = false;
             }
+            await Task.Delay(ScanPause).ConfigureAwait(false);
+        }
+        if (complete)
+        {
+            lock (_gate)
+                _data.ScannedThrough = UsageDays.Key(today);
         }
         Save();
     }
@@ -272,10 +314,13 @@ public sealed class FakeNetworkUsageReader : INetworkUsageReader
 
     public bool Fail { get; set; }
 
+    public DateOnly LastFrom { get; private set; }
+
     public IReadOnlyList<string> WifiProfiles() => Data.Keys.ToList();
 
     public Task<IReadOnlyList<DayUsage>> ReadDailyAsync(string profile, DateOnly from, DateOnly to)
     {
+        LastFrom = from;
         if (Fail)
             throw new InvalidOperationException("okunamadı");
         var days = Data.GetValueOrDefault(profile) ?? [];

@@ -71,6 +71,7 @@ public sealed partial class UsageViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly Dictionary<string, ImageSource?> _icons = [];
     private bool _refreshQueued;
+    private volatile bool _visible;
 
     public UsageViewModel(NetworkUsageCounter counter, AppUsageHistory history, SettingsStore settings)
     {
@@ -81,7 +82,14 @@ public sealed partial class UsageViewModel : ObservableObject
         _history.Changed += (_, _) => QueueRefresh();
         _settings.Changed += (_, _) => QueueRefresh();
         Periods[0].IsSelected = true;
-        Refresh();
+    }
+
+    /// <summary>Sayfa görünmezken (başka sayfa ya da tepside) liste yenilenmez.</summary>
+    public void SetVisible(bool visible)
+    {
+        _visible = visible;
+        if (visible)
+            Refresh();
     }
 
     public IReadOnlyList<PeriodOption> Periods { get; } =
@@ -121,7 +129,7 @@ public sealed partial class UsageViewModel : ObservableObject
     private void QueueRefresh()
     {
         var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || _refreshQueued)
+        if (dispatcher is null || _refreshQueued || !_visible)
             return;
         _refreshQueued = true;
         dispatcher.BeginInvoke(() =>

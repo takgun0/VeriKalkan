@@ -9,5 +9,6 @@ public partial class UsagePage : Page
     {
         DataContext = viewModel;
         InitializeComponent();
+        IsVisibleChanged += (_, _) => viewModel.SetVisible(IsVisible);
     }
 }

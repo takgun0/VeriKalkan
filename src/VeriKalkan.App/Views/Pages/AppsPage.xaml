@@ -189,7 +189,7 @@
                 <ui:ProgressRing
                     Width="20"
                     Height="20"
-                    IsIndeterminate="True" />
+                    IsIndeterminate="{Binding IsLoading}" />
                 <TextBlock
                     Margin="12,0,0,0"
                     VerticalAlignment="Center"

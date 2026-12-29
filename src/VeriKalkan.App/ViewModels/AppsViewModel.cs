@@ -21,6 +21,8 @@ public sealed partial class AppsViewModel : ObservableObject
     private readonly AppCatalogService _catalog;
     private readonly IProcessResolver _resolver;
     private readonly Dictionary<string, ImageSource?> _liveIcons = [];
+    private readonly LiveUsageMonitor _monitor;
+    private volatile bool _visible;
     private Task? _loading;
     private bool _refreshingFlags;
     private CancellationTokenSource? _syncDelay;
@@ -45,8 +47,20 @@ public sealed partial class AppsViewModel : ObservableObject
 
         _allowList.Changed += (_, _) => OnUi(RefreshFlags);
         _protection.Changed += (_, _) => OnUi(RefreshFlags);
-        monitor.Updated += (_, list) => OnUi(() => ApplyLive(list));
-        ApplyLive(monitor.Current);
+        _monitor = monitor;
+        monitor.Updated += (_, list) =>
+        {
+            if (_visible)
+                OnUi(() => ApplyLive(list));
+        };
+    }
+
+    /// <summary>Sayfa görünmezken (başka sayfa ya da tepside) canlı liste yenilenmez.</summary>
+    public void SetVisible(bool visible)
+    {
+        _visible = visible;
+        if (visible)
+            ApplyLive(_monitor.Current);
     }
 
     public ObservableCollection<AppItemViewModel> Apps { get; } = [];

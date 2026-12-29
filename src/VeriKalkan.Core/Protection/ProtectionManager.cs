@@ -218,7 +218,9 @@ public sealed class ProtectionManager
     /// <summary>Mod açıkken her şeyin yerinde olduğundan emin olur. Yapılan değişiklik sayısını döner.</summary>
     internal int SyncCore()
     {
-        var changes = SyncOurRules(includeAllow: true) + DisableForeignRules();
+        // Kuralların okunması pahalıdır (yüzlerce COM nesnesi): tek okuma iki adımda da kullanılır.
+        var rules = _fw.GetRules();
+        var changes = SyncOurRules(includeAllow: true, rules) + DisableForeignRules(rules);
         foreach (var p in FirewallConstants.Profiles)
         {
             if (!_fw.GetFirewallEnabled(p))
@@ -235,13 +237,13 @@ public sealed class ProtectionManager
         return changes;
     }
 
-    private int SyncOurRules(bool includeAllow)
+    private int SyncOurRules(bool includeAllow, IReadOnlyList<FirewallRule>? rules = null)
     {
         var desired = _rules.BuildBlocks(_allowList.Blocked)
             .Concat(includeAllow ? _rules.Build(_allowList.Allowed) : [])
             .ToList();
         var desiredNames = desired.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
-        var current = _fw.GetRules().Where(RuleBuilder.IsOurs).ToList();
+        var current = (rules ?? _fw.GetRules()).Where(RuleBuilder.IsOurs).ToList();
         var changes = 0;
 
         // Artık istenmeyen ya da iki kez eklenmiş kuralları sil.
@@ -263,9 +265,9 @@ public sealed class ProtectionManager
         return changes;
     }
 
-    private int DisableForeignRules()
+    private int DisableForeignRules(IReadOnlyList<FirewallRule>? rules = null)
     {
-        var toDisable = _fw.GetRules()
+        var toDisable = (rules ?? _fw.GetRules())
             .Where(IsForeignOutboundAllow)
             .GroupBy(RuleFingerprint.Of)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -322,6 +324,7 @@ public sealed class ProtectionManager
     private async Task<T> RunAsync<T>(Func<T> work)
     {
         await _gate.WaitAsync();
+        var wasOn = IsOn;
         try
         {
             return await Task.Run(() =>
@@ -346,8 +349,11 @@ public sealed class ProtectionManager
         }
         finally
         {
+            var changed = IsOn != wasOn;
             _gate.Release();
-            Changed?.Invoke(this, EventArgs.Empty);
+            // Düzenli denetimler durumu değiştirmez; arayüz boşuna yenilenmesin.
+            if (changed)
+                Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 }

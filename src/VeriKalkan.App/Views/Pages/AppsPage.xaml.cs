@@ -10,5 +10,6 @@ public partial class AppsPage : Page
         DataContext = viewModel;
         InitializeComponent();
         Loaded += async (_, _) => await viewModel.EnsureLoadedAsync();
+        IsVisibleChanged += (_, _) => viewModel.SetVisible(IsVisible);
     }
 }

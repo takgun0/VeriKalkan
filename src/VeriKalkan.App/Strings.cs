@@ -95,7 +95,7 @@ public static class Strings
     public const string SectionHotspot = "Hotspot";
     public const string SectionGeneral = "Genel";
     public const string MyHotspots = "Hotspot ağlarım";
-    public const string MyHotspotsHint = "Bu ağlara bağlanınca Tasarruf Modu kendiliğinden açılır. Her birine ayrı aylık sınır koyabilirsin.";
+    public const string MyHotspotsHint = "Bu ağlara bağlanınca Tasarruf Modu kendiliğinden açılır ve ağ ölçülü bağlantı olur. Her birine ayrı aylık sınır koyabilirsin.";
     public const string AddCurrentNetwork = "Şu anki ağı ekle";
     public const string AddOtherNetwork = "Başka ağ ekle";
     public const string AddOtherNetworkTitle = "Hotspot ağı ekle";
@@ -108,7 +108,7 @@ public static class Strings
     public const string Remove = "Kaldır";
     public const string Gigabyte = "GB";
     public const string MeteredConnection = "Bu ağı ölçülü bağlantı yap";
-    public const string MeteredConnectionHint = "Windows da bu ağda güncelleme gibi işleri erteler. Tasarruf Modu açıkken bağlı ağ zaten ölçülü yapılır, mod kapanınca eski haline döner.";
+    public const string MeteredConnectionHint = "Windows da bu ağda güncelleme gibi işleri erteler. Hotspot ağların her zaman, diğer ağlar Tasarruf Modu açıkken kendiliğinden ölçülü yapılır.";
     public const string StartWithWindows = "Windows ile başlat";
     public const string StartWithWindowsHint = "Bilgisayar açılınca VeriKalkan arka planda hazır bekler.";
     public const string Theme = "Tema";

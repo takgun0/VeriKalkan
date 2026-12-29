@@ -61,6 +61,30 @@ public class HistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Sonraki_acilista_yalnizca_son_taramadan_beri_gecen_gunler_okunur()
+    {
+        _reader.Data["Ev"] = new() { [Today] = 10 * MB, [Today.AddDays(-20)] = 5 * MB };
+        await NewCounter().FullScanAsync();
+        Assert.Equal(UsageDays.Oldest(Today), _reader.LastFrom);
+
+        await NewCounter().FullScanAsync();
+        Assert.Equal(Today.AddDays(-1), _reader.LastFrom);
+        Assert.Equal(15 * MB, NewCounter().Total("Ev", Today.AddDays(-30), Today));
+    }
+
+    [Fact]
+    public void Eski_surumun_boslukla_biten_ag_adi_birlestirilir()
+    {
+        var data = new NetworkUsageData();
+        data.Networks["Telefonum "] = new() { [UsageDays.Key(Today)] = 30 * MB };
+        data.Networks["Telefonum"] = new() { [UsageDays.Key(Today)] = 5 * MB };
+        _store.Save("usage", data);
+
+        var row = Assert.Single(NewCounter().ByNetwork(Today, Today));
+        Assert.Equal(("Telefonum", 35 * MB), row);
+    }
+
+    [Fact]
     public async Task Windows_okunamazsa_bagdastirici_farki_kullanilir_ve_sifirlanma_eksiye_dusurmez()
     {
         _reader.Fail = true;

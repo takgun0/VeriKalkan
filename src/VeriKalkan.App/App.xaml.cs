@@ -65,6 +65,7 @@ public partial class App : Application
                 return;
             args.Cancel = true;
             window.Hide();
+            _ = ReleaseMemoryAsync();
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
@@ -86,6 +87,13 @@ public partial class App : Application
         _singleInstance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
         StartUsageMonitor(services);
         _ = StartProtectionAsync(services);
+    }
+
+    /// <summary>Pencere gizlenince arayüzden kalan bellek Windows'a geri verilir.</summary>
+    private static async Task ReleaseMemoryAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
     }
 
     /// <summary>Tepsideki "Çıkış". Mod açıksa koruma açık mı kalsın diye sorar.</summary>
@@ -161,8 +169,8 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Mod açıkken bağlı Wi-Fi ölçülü yapılır (Windows güncellemeleri kendiliğinden bekletir),
-    /// kapanınca geri alınır. Açılışta da çalışır; önceki oturum çöktüyse kalanı geri alır.
+    /// Hotspot ağları her zaman, diğer ağlar mod açıkken ölçülü yapılır (Windows güncellemeleri
+    /// kendiliğinden bekletir). Açılışta da çalışır; önceki oturum çöktüyse kalanı düzeltir.
     /// </summary>
     private static void WatchMeteredSaver(IServiceProvider services)
     {
@@ -174,7 +182,7 @@ public partial class App : Application
         {
             try
             {
-                await saver.ReconcileAsync(protection.IsOn);
+                await Task.Run(() => saver.ReconcileAsync(protection.IsOn));
             }
             catch (Exception ex)
             {
@@ -184,6 +192,7 @@ public partial class App : Application
 
         protection.Changed += (_, _) => Reconcile();
         network.Changed += (_, _) => Reconcile();
+        services.GetRequiredService<SettingsStore>().Changed += (_, _) => Reconcile();
         Reconcile();
     }
 
@@ -192,6 +201,9 @@ public partial class App : Application
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
         timer.Tick += async (_, _) =>
         {
+            // Mod kapalıyken denetlenecek bir şey yok.
+            if (!protection.IsOn)
+                return;
             try
             {
                 await protection.SyncAsync();

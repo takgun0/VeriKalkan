@@ -7,6 +7,9 @@
     <AssemblyName>VeriKalkan</AssemblyName>
     <AssemblyTitle>VeriKalkan</AssemblyTitle>
     <ApplicationIcon>Assets\VeriKalkan.ico</ApplicationIcon>
+    <!-- Tepside sürekli açık duran bir uygulama: hız yerine az bellek ve az iş parçacığı. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <!-- Debug: yönetici istemez, sahte güvenlik duvarı servisiyle çalışır.
