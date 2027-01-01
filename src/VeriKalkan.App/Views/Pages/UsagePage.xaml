@@ -71,7 +71,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="270" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="130" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ui:SymbolIcon

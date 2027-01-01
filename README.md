@@ -2,6 +2,8 @@
 
 Telefonunun hotspot'una bağlıyken yalnızca senin seçtiğin uygulamaların internete çıkmasını sağlayan, sade ve tamamen Türkçe bir Windows uygulaması.
 
+![VeriKalkan ana sayfası: Tasarruf Modu açık, hotspot'a bağlı](docs/ana-sayfa.png)
+
 ## Amaç
 
 Bilgisayar telefonun hotspot'una bağlandığında arka plandaki programlar haberin olmadan mobil verini harcar: Windows Update, OneDrive, Steam, oyun başlatıcıları, bulut eşitleme… Birkaç dakikada gigabaytlar gidebilir.
@@ -20,6 +22,18 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
 - **Hafif çalışır:** Tepside beklerken işlemciyi neredeyse hiç kullanmaz.
 - **Tepside çalışır:** Pencereyi kapatınca simge saatin yanında kalır. Simge mod açıkken yeşil, kapalıyken gridir. İstersen Windows ile birlikte başlar.
 - **Güvenli geri dönüş:** Mod kapanınca her şey eski haline döner. Uygulama çökse bile bir sonraki açılışta yarım kalan ayarları düzeltir.
+
+## Ekran görüntüleri
+
+Görüntülerdeki ağlar ve miktarlar örnektir.
+
+| Uygulamalar | Kullanım |
+|---|---|
+| ![Uygulamalar sayfası: şu an internet kullanan uygulamalar ve izin anahtarları](docs/uygulamalar.png) | ![Kullanım sayfası: ağlara ve uygulamalara göre harcanan veri](docs/kullanim.png) |
+
+| Ayarlar |
+|---|
+| ![Ayarlar sayfası: hotspot ağları, aylık sınırlar ve ölçülü bağlantı](docs/ayarlar.png) |
 
 ## Kurulum
 
@@ -55,6 +69,22 @@ VeriKalkan bunu önler. **Tasarruf Modu** açıkken yalnızca izin verdiğin uyg
    Komut `publish\VeriKalkan.exe` dosyasını (yaklaşık 185 MB) üretir. Bu dosya .NET kurulu olmayan bilgisayarlarda da çalışır. `EnableCompressionInSingleFile` dosyayı küçültür ama uygulamanın RAM kullanımını yaklaşık 130 MB artırır; bu yüzden kullanılmaz.
 
 4. Bu dosyayı yukarıdaki "Hazır dosyayla" adımlarındaki gibi kalıcı bir klasöre koyup çalıştır.
+
+## Güncelleme
+
+### Tek tıkla (önerilen)
+
+1. [`VeriKalkan-Guncelle.cmd`](https://github.com/takgun0/VeriKalkan/blob/main/scripts/VeriKalkan-Guncelle.cmd) dosyasını indir (sayfadaki indirme düğmesiyle) ve `VeriKalkan.exe` ile aynı klasöre koy. Bunu bir kez yapman yeter.
+2. Güncellemek istediğinde dosyaya çift tıkla ve yönetici iznini onayla. Windows "bilinmeyen yayımcı" uyarısı verirse **Çalıştır** de.
+
+Dosya yeni sürüm varsa indirir, dosyanın bozulmadığını doğrular, VeriKalkan'ı kapatıp değiştirir ve yeniden açar. Ayarların ve kullanım kayıtların korunur. Yeni sürüm açılmazsa eskisini geri koyar.
+
+- **Tasarruf Modu açıksa** indirme yapılamaz. Modu kapatmanı ister, kapatınca kendiliğinden devam eder.
+- **Hotspot'a bağlıysan** indirmeden önce sorar, çünkü güncelleme yaklaşık 190 MB harcar.
+
+### Elle
+
+Tepsi simgesinden **Çıkış** de, [Releases sayfasından](https://github.com/takgun0/VeriKalkan/releases/latest) yeni `VeriKalkan.exe` dosyasını indirip eskisinin üzerine koy ve aç.
 
 ## Kullanım kılavuzu
 
@@ -234,4 +264,6 @@ src/VeriKalkan.Core   Arayüzden bağımsız mantık
 src/VeriKalkan.App    WPF arayüzü (WPF-UI, MVVM)
 tests/VeriKalkan.Tests  xUnit testleri
 scripts/Acil-Durum.ps1  Elle geri alma betiği
+scripts/VeriKalkan-Guncelle.cmd  Tek tıkla güncelleme
+docs/                 README görüntüleri
 ```
