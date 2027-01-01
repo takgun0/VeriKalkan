@@ -13,11 +13,12 @@ exit /b
 :PS
 # Buradan sonrası PowerShell'dir. Sırası:
 #   1. GitHub'daki son sürüme bakar; yeni sürüm yoksa hiçbir şey yapmaz.
-#   2. Yönetici izni ister, yeni sürümü indirir ve SHA-256 özetini GitHub'daki ile karşılaştırır.
+#   2. Yönetici izni ister, yeni sürümü indirir; eksiksiz indiğini ve doğru sürüm olduğunu denetler.
 #   3. Uygulamayı kapatır, dosyayı değiştirir, yeniden açar. Açılmazsa eski sürümü geri koyar.
 # Çıkış kodu 10: iş yönetici penceresinde sürüyor, bu pencere beklemeden kapansın.
 $ErrorActionPreference = 'Stop'
-$adres = 'https://api.github.com/repos/takgun0/VeriKalkan/releases/latest'
+# GitHub API'si kullanılmaz: aynı IP'den saatte 60 istekle sınırlıdır, hotspot'ta IP paylaşıldığı için çabuk dolar.
+$adres = 'https://github.com/takgun0/VeriKalkan/releases'
 $klasor = Split-Path $env:VK_DOSYA
 $exe = Join-Path $klasor 'VeriKalkan.exe'
 $yeni = "$exe.indirilen"
@@ -35,13 +36,29 @@ function InternetEngelli {
     return $false
 }
 
+function Iste($url, $yontem = 'GET', $yonlendir = $true) {
+    $istek = [Net.WebRequest]::CreateHttp($url)
+    $istek.UserAgent = 'VeriKalkan-Guncelle'
+    $istek.Method = $yontem
+    $istek.AllowAutoRedirect = $yonlendir
+    $istek.Timeout = 20000
+    $istek.ReadWriteTimeout = 60000
+    $istek.GetResponse()
+}
+
+# ".../releases/latest" son sürümün sayfasına yönlendirir: ".../releases/tag/v0.2.0"
 function SonSurum {
     while ($true) {
-        try { return Invoke-RestMethod $adres -UseBasicParsing -TimeoutSec 20 -Headers @{ 'User-Agent' = 'VeriKalkan-Guncelle' } }
-        catch {
-            if ($_.Exception.Response) { throw 'GitHub şu an yanıt vermiyor. Biraz sonra yeniden dene.' }
-            if (-not (InternetEngelli)) { throw 'İnternete ulaşılamadı. Bağlantını kontrol edip yeniden dene.' }
+        try {
+            $yanit = Iste "$adres/latest" 'HEAD' $false
+            $yer = $yanit.Headers['Location']
+            $yanit.Dispose()
+            if ($yer -match '/releases/tag/(v?\d+\.\d+\.\d+)$') { return $Matches[1] }
+            $ulasildi = $true
         }
+        catch { $ulasildi = [bool]$_.Exception.InnerException.Response }
+        if ($ulasildi) { throw 'GitHub şu an yanıt vermiyor. Biraz sonra yeniden dene.' }
+        if (-not (InternetEngelli)) { throw 'İnternete ulaşılamadı. Bağlantını kontrol edip yeniden dene.' }
         Write-Host 'Tasarruf Modu açık olduğu için güncelleme indirilemiyor.' -ForegroundColor Yellow
         Write-Host "VeriKalkan'da Tasarruf Modu'nu kapat; güncelleme kendiliğinden devam edecek."
         $script:modBeklendi = $true
@@ -57,12 +74,10 @@ function OlculuMu {
     } catch { return $false }
 }
 
-function Indir($url, $hedef, $boyut) {
-    $istek = [Net.WebRequest]::CreateHttp($url)
-    $istek.UserAgent = 'VeriKalkan-Guncelle'
-    $istek.ReadWriteTimeout = 60000
-    $yanit = $istek.GetResponse()
+function Indir($url, $hedef) {
+    $yanit = Iste $url
     try {
+        $boyut = $yanit.ContentLength
         $gelen = $yanit.GetResponseStream()
         $dosya = [IO.File]::Create($hedef)
         try {
@@ -74,6 +89,7 @@ function Indir($url, $hedef, $boyut) {
                 $yuzde = [int][Math]::Floor($toplam * 100 / $boyut)
                 if ($yuzde -ne $son) { Write-Host -NoNewline "`rİndiriliyor: %$yuzde "; $son = $yuzde }
             }
+            if ($toplam -ne $boyut) { throw 'eksik indi' }
         } finally { $dosya.Dispose() }
     } finally { $yanit.Dispose(); Write-Host '' }
 }
@@ -85,16 +101,15 @@ try {
     if (-not (Test-Path -LiteralPath $exe)) { throw "VeriKalkan.exe bulunamadı. Bu dosyayı VeriKalkan.exe ile aynı klasöre koyup yeniden çift tıkla." }
 
     Write-Host 'Yeni sürüm var mı bakılıyor...'
-    $son = SonSurum
+    $etiket = SonSurum
     $kurulu = Surum (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-    $sonSurum = Surum ($son.tag_name -replace '^v')
+    $sonSurum = Surum ($etiket -replace '^v')
     if ($sonSurum -le $kurulu) { Write-Host "VeriKalkan güncel ($kurulu)." -ForegroundColor Green; exit 0 }
 
-    $dosya = $son.assets | Where-Object name -eq 'VeriKalkan.exe' | Select-Object -First 1
-    if (-not $dosya -or $dosya.digest -notlike 'sha256:*') { throw 'Yeni sürümün dosyası henüz hazır değil. Biraz sonra yeniden dene.' }
-    $mb = [Math]::Round($dosya.size / 1000000)
-
+    $url = "$adres/download/$etiket/VeriKalkan.exe"
     if (-not $yoneticiAdimi) {
+        try { $yanit = Iste $url 'HEAD'; $mb = [Math]::Round($yanit.ContentLength / 1000000); $yanit.Dispose() }
+        catch { throw 'Yeni sürümün dosyası henüz hazır değil. Biraz sonra yeniden dene.' }
         Write-Host "Yeni sürüm var: $kurulu -> $sonSurum ($mb MB)" -ForegroundColor Cyan
         if (OlculuMu) {
             $cevap = Read-Host "Hotspot'a ya da ölçülü bir ağa bağlısın. $mb MB indirilsin mi? (E/H)"
@@ -106,9 +121,10 @@ try {
         exit 10
     }
 
-    try { Indir $dosya.browser_download_url $yeni $dosya.size }
+    try { Indir $url $yeni }
     catch { throw 'İndirme tamamlanamadı, güncelleme yapılmadı. Bağlantını kontrol edip yeniden dene.' }
-    if ("sha256:$((Get-FileHash -LiteralPath $yeni -Algorithm SHA256).Hash)" -ne $dosya.digest) { throw 'İndirilen dosya bozuk çıktı, güncelleme yapılmadı. Yeniden dene.' }
+    $indirilen = (Get-Item -LiteralPath $yeni).VersionInfo.FileVersion
+    if (-not $indirilen -or (Surum $indirilen) -ne $sonSurum) { throw 'İndirilen dosya beklenen sürüm değil, güncelleme yapılmadı. Biraz sonra yeniden dene.' }
 
     Write-Host 'Uygulama değiştiriliyor...'
     AcikOlanlar | Stop-Process -Force

@@ -77,7 +77,7 @@ Görüntülerdeki ağlar ve miktarlar örnektir.
 1. [`VeriKalkan-Guncelle.cmd`](https://github.com/takgun0/VeriKalkan/blob/main/scripts/VeriKalkan-Guncelle.cmd) dosyasını indir (sayfadaki indirme düğmesiyle) ve `VeriKalkan.exe` ile aynı klasöre koy. Bunu bir kez yapman yeter.
 2. Güncellemek istediğinde dosyaya çift tıkla ve yönetici iznini onayla. Windows "bilinmeyen yayımcı" uyarısı verirse **Çalıştır** de.
 
-Dosya yeni sürüm varsa indirir, dosyanın bozulmadığını doğrular, VeriKalkan'ı kapatıp değiştirir ve yeniden açar. Ayarların ve kullanım kayıtların korunur. Yeni sürüm açılmazsa eskisini geri koyar.
+Dosya yeni sürüm varsa indirir, eksiksiz indiğini denetler, VeriKalkan'ı kapatıp değiştirir ve yeniden açar. Ayarların ve kullanım kayıtların korunur. Yeni sürüm açılmazsa eskisini geri koyar.
 
 - **Tasarruf Modu açıksa** indirme yapılamaz. Modu kapatmanı ister, kapatınca kendiliğinden devam eder.
 - **Hotspot'a bağlıysan** indirmeden önce sorar, çünkü güncelleme yaklaşık 190 MB harcar.
